@@ -5,6 +5,17 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/); versions
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-10-27
+
+### Added
+- **Five task priority levels (P1–P5)** instead of four, across quick-add
+  parsing, import and the CLI.
+- `make selftest` target that runs the SelfTest executable.
+
+### Changed
+- Launching a second copy of the app now hands off to the running instance.
+- Category IDs are indexed in the task database for faster board operations.
+
 ## [1.11.1] - 2026-07-30
 
 ### Fixed
