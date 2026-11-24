@@ -88,4 +88,50 @@ struct FocusLockPolicyTests {
         let decoded = try JSONDecoder().decode(TaskItem.self, from: stripped)
         #expect(decoded.allowedApps == [])
     }
+
+    // MARK: allowed sites
+
+    private let chrome = "com.google.Chrome"
+    private func siteLock(apps: [BlockedApp] = [], sites: [String] = ["github.com"]) -> FocusLock {
+        FocusLock(taskID: UUID(), taskTitle: "Write", allowedApps: apps, allowedSites: sites)
+    }
+    private func block(_ id: String?, _ lock: FocusLock, url: String?) -> Bool {
+        FocusLockPolicy.shouldBlock(bundleID: id, lock: lock, ownBundleID: nil, snoozedUntil: nil,
+                                    now: Date(), url: url.flatMap(URL.init(string:)))
+    }
+
+    @Test func browserInAllowedAppsSkipsURL() {
+        let l = siteLock(apps: [BlockedApp(bundleID: chrome, name: "Chrome")])
+        #expect(!block(chrome, l, url: nil))
+    }
+    @Test func allowedSiteUnblocksBrowser() {
+        #expect(!block(chrome, siteLock(), url: "https://docs.github.com/a"))
+    }
+    @Test func otherSiteBlocks() {
+        #expect(block(chrome, siteLock(), url: "https://youtube.com"))
+    }
+    @Test func unreadableURLBlocks() {
+        #expect(block(chrome, siteLock(), url: nil))
+    }
+    @Test func nonBrowserIgnoresSites() {
+        #expect(block("ru.keepcoder.Telegram", siteLock(), url: "https://github.com"))
+    }
+    @Test func isBrowserCaseInsensitive() {
+        #expect(FocusLockPolicy.isBrowser("COM.GOOGLE.CHROME"))
+        #expect(!FocusLockPolicy.isBrowser("org.mozilla.firefox"))
+        #expect(!FocusLockPolicy.isBrowser(nil))
+    }
+    @Test func sitesOnlyTaskEngagesLock() {
+        let t = TaskItem(title: "W", allowedSites: ["github.com"])
+        let l = FocusLockPolicy.lock(activeTask: t, phase: .focus, isRunning: true)
+        #expect(l != nil)
+        #expect(l?.allowedSites == ["github.com"])
+    }
+    @Test func decodesWithoutAllowedSitesKey() throws {
+        let t = TaskItem(title: "W", allowedSites: ["a.com"])
+        var obj = try JSONSerialization.jsonObject(with: JSONEncoder().encode(t)) as! [String: Any]
+        obj.removeValue(forKey: "allowedSites")
+        let back = try JSONDecoder().decode(TaskItem.self, from: JSONSerialization.data(withJSONObject: obj))
+        #expect(back.allowedSites == [])
+    }
 }
