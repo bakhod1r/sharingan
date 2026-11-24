@@ -55,6 +55,7 @@ public enum RecordMapper {
         // deletes would have to be tracked separately.
         record["subtasksJSON"] = json(task.subtasks) as CKRecordValue?
         record["allowedAppsJSON"] = json(task.allowedApps) as CKRecordValue?
+        record["allowedSitesJSON"] = json(task.allowedSites) as CKRecordValue?
         record["schemaVersion"] = schemaVersion as CKRecordValue
         return record
     }
@@ -99,6 +100,8 @@ public enum RecordMapper {
         }
         task.allowedApps = (record["allowedAppsJSON"] as? String)
             .flatMap { decode([BlockedApp].self, from: $0) } ?? []
+        task.allowedSites = (record["allowedSitesJSON"] as? String)
+            .flatMap { decode([String].self, from: $0) } ?? []
         // Keep the creator's device; a record from a peer that predates origin
         // tracking has none, so fall back to this Mac rather than crashing.
         task.originDevice = record["originDevice"] as? String ?? DeviceIdentity.name

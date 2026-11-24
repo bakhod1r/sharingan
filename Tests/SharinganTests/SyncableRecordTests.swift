@@ -47,6 +47,13 @@ final class SyncableRecordTests: XCTestCase {
         XCTAssertEqual(task.contentHash, "e4779e65684874de1efee6ddfbea3f3ee8975807384eda59a7453c70aa95fb73")
     }
 
+    func testAllowedSitesChangeContentHash() {
+        var task = TaskItem(title: "Write plan", category: "Work")
+        let before = task.contentHash
+        task.allowedSites = ["github.com"]
+        XCTAssertNotEqual(before, task.contentHash)
+    }
+
     func testFocusLogRecordNameIsStableAcrossEqualEntries() {
         let id = UUID(), day = Date(timeIntervalSince1970: 86_400)
         let x = FocusLogEntry(day: day, taskID: id, subtaskID: nil, title: "t", count: 1, seconds: 60)

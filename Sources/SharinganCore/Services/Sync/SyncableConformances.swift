@@ -19,7 +19,8 @@ extension TaskItem: SyncableRecord {
             pomodoroKind: pomodoroKind?.rawValue, jiraKey: jiraKey,
             jiraIssueID: jiraIssueID, jiraSiteHost: jiraSiteHost,
             boardColumnID: boardColumnID, trashedAt: trashedAt,
-            allowedApps: allowedApps.isEmpty ? nil : allowedApps))
+            allowedApps: allowedApps.isEmpty ? nil : allowedApps,
+            allowedSites: allowedSites.isEmpty ? nil : allowedSites))
     }
 
     // originDevice and number are deliberately NOT hashed: both are immutable
@@ -40,6 +41,7 @@ extension TaskItem: SyncableRecord {
         // nil when empty so tasks without an allow-list keep their existing hash
         // (no fleet-wide re-upload on upgrade).
         let allowedApps: [BlockedApp]?
+        let allowedSites: [String]?
     }
 }
 

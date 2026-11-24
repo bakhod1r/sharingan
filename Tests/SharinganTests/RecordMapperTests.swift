@@ -41,6 +41,30 @@ final class RecordMapperTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(RecordMapper.task(from: record)).allowedApps, [])
     }
 
+    func testAllowedSitesRoundTrip() throws {
+        var task = TaskItem(title: "Focus", category: "Work")
+        task.allowedSites = ["github.com", "docs.swift.org"]
+        let record = RecordMapper.record(for: task, in: zone, systemFields: nil)
+        XCTAssertNotNil(record["allowedSitesJSON"] as? String)
+        XCTAssertEqual(try XCTUnwrap(RecordMapper.task(from: record)).allowedSites, task.allowedSites)
+    }
+
+    func testEmptyAllowedSitesIsStillWritten() {
+        let task = TaskItem(title: "Focus", category: "Work")
+        let record = RecordMapper.record(for: task, in: zone, systemFields: nil)
+        XCTAssertEqual(record["allowedSitesJSON"] as? String, "[]")
+    }
+
+    func testRecordWithoutAllowedSitesDecodesEmpty() throws {
+        var task = TaskItem(title: "Old", category: "Work")
+        task.allowedSites = ["github.com"]
+        let record = RecordMapper.record(for: task, in: zone, systemFields: nil)
+        record["allowedSitesJSON"] = nil
+        XCTAssertEqual(try XCTUnwrap(RecordMapper.task(from: record)).allowedSites, [])
+        record["allowedSitesJSON"] = "not json" as CKRecordValue
+        XCTAssertEqual(try XCTUnwrap(RecordMapper.task(from: record)).allowedSites, [])
+    }
+
     func testFocusLogRoundTrips() throws {
         let entry = FocusLogEntry(day: Date(timeIntervalSince1970: 86_400), taskID: UUID(),
                                   subtaskID: UUID(), title: "Deep work", count: 3, seconds: 4500)

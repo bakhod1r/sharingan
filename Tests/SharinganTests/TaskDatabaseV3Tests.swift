@@ -344,4 +344,67 @@ struct TaskDatabaseV3Tests {
         let loaded = try #require(reloadTasks(path).first)
         #expect(loaded.allowedApps == [])
     }
+
+    // MARK: - allowedSites (focus lock)
+
+    @Test func allowedSitesRoundTrip() throws {
+        let path = try freshPath()
+        var task = TaskItem(title: "Focus", category: "Work")
+        task.allowedSites = ["github.com", "docs.swift.org"]
+        do {
+            let db = try #require(TaskDatabase(path: path))
+            db.saveCategories([TaskCategory(name: "Work", colorHex: "#4F8DFD")])
+            db.saveTasks([task])
+        }
+        let loaded = try #require(reloadTasks(path).first)
+        #expect(loaded.allowedSites == task.allowedSites)
+    }
+
+    @Test func allowedSitesEditPersists() throws {
+        let path = try freshPath()
+        var task = TaskItem(title: "Focus", category: "Work")
+        do {
+            let db = try #require(TaskDatabase(path: path))
+            db.saveCategories([TaskCategory(name: "Work", colorHex: "#4F8DFD")])
+            db.saveTasks([task])
+            task.allowedSites = ["github.com"]
+            db.saveTasks([task])
+        }
+        let loaded = try #require(reloadTasks(path).first)
+        #expect(loaded.allowedSites == ["github.com"])
+    }
+
+    @Test func allowedSitesColumnAddedToExistingV3DB() throws {
+        let path = try freshPath()
+        do {
+            let db = try #require(TaskDatabase(path: path))
+            db.saveCategories([TaskCategory(name: "Work", colorHex: "#4F8DFD")])
+            db.saveTasks([TaskItem(title: "Old", category: "Work")])
+        }
+        let raw = openRaw(path)
+        #expect(sqlite3_exec(raw, "ALTER TABLE tasks DROP COLUMN allowed_sites;", nil, nil, nil) == SQLITE_OK)
+        sqlite3_close(raw)
+        let db = try #require(TaskDatabase(path: path))
+        let raw2 = openRaw(path)
+        #expect(scalar(raw2, "SELECT COUNT(*) FROM pragma_table_info('tasks') WHERE name='allowed_sites'") == 1)
+        sqlite3_close(raw2)
+        let loaded = try #require(db.loadTasks().first)
+        #expect(loaded.allowedSites == [])
+    }
+
+    @Test func corruptAllowedSitesJSONLoadsEmpty() throws {
+        let path = try freshPath()
+        var task = TaskItem(title: "Focus", category: "Work")
+        task.allowedSites = ["github.com"]
+        do {
+            let db = try #require(TaskDatabase(path: path))
+            db.saveCategories([TaskCategory(name: "Work", colorHex: "#4F8DFD")])
+            db.saveTasks([task])
+        }
+        let raw = openRaw(path)
+        sqlite3_exec(raw, "UPDATE tasks SET allowed_sites='{bad';", nil, nil, nil)
+        sqlite3_close(raw)
+        let loaded = try #require(reloadTasks(path).first)
+        #expect(loaded.allowedSites == [])
+    }
 }
