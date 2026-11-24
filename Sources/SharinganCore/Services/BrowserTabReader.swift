@@ -20,7 +20,8 @@ public final class BrowserTabReader: BrowserTabReading, @unchecked Sendable {
 
     static func source(for bundleID: String) -> String {
         let tab = bundleID.hasPrefix("com.apple.Safari") ? "current tab" : "active tab"
-        return "tell application id \"\(bundleID)\" to get URL of \(tab) of front window"
+        let line = "tell application id \"\(bundleID)\" to get URL of \(tab) of front window"
+        return "with timeout of 2 seconds\n\(line)\nend timeout"
     }
 
     public func activeTabURL(bundleID: String, completion: @escaping @Sendable (BrowserTabRead) -> Void) {

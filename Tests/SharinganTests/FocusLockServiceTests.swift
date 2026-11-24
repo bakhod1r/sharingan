@@ -390,4 +390,29 @@ struct FocusLockServiceTests {
         #expect(p.hideCount == 0)
         s.release()
     }
+
+    @Test func staleCompletionKeepsInFlight() async {
+        let (s, p, box, r, tb) = makeBrowser()
+        box.front = chrome
+        s.engage(siteLock())
+        s.handleActivation(bundleID: chrome)
+        #expect(r.calls.count == 2)
+        r.complete(0, url("https://github.com"))
+        await Task.yield()
+        tb.timers[0].block()
+        #expect(r.calls.count == 2)
+        r.complete(1, url("https://youtube.com"))
+        await Task.yield()
+        #expect(p.showCount == 1)
+        #expect(s.blockedHost == "youtube.com")
+        s.release()
+    }
+
+    @Test func scriptSourceWrapsTimeoutAndKeepsSpecLine() {
+        for (bid, tab) in [("com.apple.Safari", "current tab"), ("com.google.Chrome", "active tab")] {
+            let src = BrowserTabReader.source(for: bid)
+            #expect(src.contains("with timeout of 2 seconds"))
+            #expect(src.contains("tell application id \"\(bid)\" to get URL of \(tab) of front window"))
+        }
+    }
 }

@@ -44,9 +44,11 @@ public final class FocusLockService: ObservableObject {
     public var tabReader: BrowserTabReading = BrowserTabReader()
     public var pollInterval: TimeInterval = 1.5
     public var makeTimer: (TimeInterval, @escaping @MainActor () -> Void) -> FocusLockTimer = { interval, work in
-        Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { _ in
+        let t = Timer(timeInterval: interval, repeats: true) { _ in
             MainActor.assumeIsolated { work() }
         }
+        RunLoop.main.add(t, forMode: .common)
+        return t
     }
 
     /// Host of the tab that caused the current block; nil when blocked by app or unknown.
@@ -56,10 +58,14 @@ public final class FocusLockService: ObservableObject {
     private var snoozeGeneration = 0
     private var tabGeneration = 0
     private var readInFlight = false
-    private var pollTimer: FocusLockTimer?
+    private var readSeq = 0
+    private var latestReadSeq = 0
+    nonisolated(unsafe) private var pollTimer: FocusLockTimer?
     private var workspaceObserver: NSObjectProtocol?
 
     public init() {}
+
+    deinit { pollTimer?.invalidate() }
 
     public func engage(_ newLock: FocusLock) {
         if let current = lock {
@@ -137,16 +143,19 @@ public final class FocusLockService: ObservableObject {
 
     private func requestRead(bundleID: String, lock: FocusLock) {
         let generation = tabGeneration
+        readSeq += 1
+        let seq = readSeq
+        latestReadSeq = seq
         readInFlight = true
         tabReader.activeTabURL(bundleID: bundleID) { [weak self] read in
             Task { @MainActor [weak self] in
-                self?.finishRead(read, bundleID: bundleID, lock: lock, generation: generation)
+                self?.finishRead(read, bundleID: bundleID, lock: lock, generation: generation, seq: seq)
             }
         }
     }
 
-    private func finishRead(_ read: BrowserTabRead, bundleID: String, lock requested: FocusLock, generation: Int) {
-        readInFlight = false
+    private func finishRead(_ read: BrowserTabRead, bundleID: String, lock requested: FocusLock, generation: Int, seq: Int) {
+        if seq == latestReadSeq { readInFlight = false }
         guard generation == tabGeneration, let lock, lock == requested else { return }
         var url: URL?
         if case .url(let u) = read { url = u }
