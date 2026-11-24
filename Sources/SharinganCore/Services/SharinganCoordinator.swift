@@ -723,8 +723,14 @@ public final class SharinganCoordinator: ObservableObject {
     }
 
     private func currentExemptions() -> Set<String> {
-        Set((focusLock.lock?.allowedApps ?? [])
+        var ids = Set((focusLock.lock?.allowedApps ?? [])
             .filter(\.isEnabled).map { $0.bundleID.lowercased() })
+        // A task that allows sites needs its browser visible, or the blocker
+        // would hide the very tab the user is allowed to use.
+        if let lock = focusLock.lock, !lock.allowedSites.isEmpty {
+            ids.formUnion(FocusLockPolicy.browserBundleIDs.map { $0.lowercased() })
+        }
+        return ids
     }
 
     /// Drive the app blocker from the current phase + settings: block during a

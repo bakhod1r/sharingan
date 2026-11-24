@@ -97,8 +97,10 @@ final class FocusLockWindowManager: FocusLockPresenter {
             NSWorkspace.shared.openApplication(at: url, configuration: .init())
         } else if let site, let url = URL(string: "https://\(site)") {
             let front = NSWorkspace.shared.frontmostApplication
-            if let front, FocusLockPolicy.isBrowser(front.bundleIdentifier),
-               let browserURL = front.bundleURL {
+            let running = NSWorkspace.shared.runningApplications
+            let browser = [front].compactMap { $0 }.filter { FocusLockPolicy.isBrowser($0.bundleIdentifier) && $0.bundleURL != nil }.first
+                ?? running.first { FocusLockPolicy.isBrowser($0.bundleIdentifier) && $0.bundleURL != nil }
+            if let browserURL = browser?.bundleURL {
                 NSWorkspace.shared.open([url], withApplicationAt: browserURL,
                                            configuration: NSWorkspace.OpenConfiguration())
             } else {

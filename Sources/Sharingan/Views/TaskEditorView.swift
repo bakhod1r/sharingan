@@ -972,6 +972,7 @@ struct TaskEditorView: View {
 
     private func save() {
         commitTag()
+        addSite()
         var clean = draft
         clean.title = clean.title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.title.isEmpty else { return }

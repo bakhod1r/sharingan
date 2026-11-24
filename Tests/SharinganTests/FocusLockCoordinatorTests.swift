@@ -107,4 +107,15 @@ struct FocusLockCoordinatorTests {
         #expect(!r.focus.isShowing)
         #expect(r.blocker.exemptBundleIDs.contains("com.google.chrome"))
     }
+
+    @Test func sitesOnlyTaskExemptsBrowsersFromBlocklist() async {
+        let r = makeRig(); defer { r.cleanup() }
+        var t = TaskItem(title: "Write")
+        t.allowedSites = ["github.com"]
+        r.store.insert(t)
+        r.store.setActive(t.id)
+        r.c.timer.start()
+        await drain()
+        #expect(r.blocker.exemptBundleIDs.contains("com.google.chrome"))
+    }
 }

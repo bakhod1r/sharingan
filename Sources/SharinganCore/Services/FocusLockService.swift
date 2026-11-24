@@ -47,6 +47,7 @@ public final class FocusLockService: ObservableObject {
         let t = Timer(timeInterval: interval, repeats: true) { _ in
             MainActor.assumeIsolated { work() }
         }
+        t.tolerance = 0.3
         RunLoop.main.add(t, forMode: .common)
         return t
     }
@@ -58,6 +59,8 @@ public final class FocusLockService: ObservableObject {
     private var snoozeGeneration = 0
     private var tabGeneration = 0
     private var readInFlight = false
+    private var consentPending = false
+    private var consentGeneration = 0
     private var readSeq = 0
     private var latestReadSeq = 0
     nonisolated(unsafe) private var pollTimer: FocusLockTimer?
@@ -84,6 +87,8 @@ public final class FocusLockService: ObservableObject {
         stopWatching()
         stopPolling()
         tabGeneration += 1
+        consentPending = false
+        consentGeneration += 1
         hideIfShowing()
         lock = nil
         clearSnooze()
@@ -119,6 +124,7 @@ public final class FocusLockService: ObservableObject {
         guard let lock else { return }
         tabGeneration += 1
         if needsTabRead(bundleID: bundleID, lock: lock), let bundleID {
+            if consentPending { return }
             startPolling()
             requestRead(bundleID: bundleID, lock: lock)
             return
@@ -157,19 +163,42 @@ public final class FocusLockService: ObservableObject {
     private func finishRead(_ read: BrowserTabRead, bundleID: String, lock requested: FocusLock, generation: Int, seq: Int) {
         if seq == latestReadSeq { readInFlight = false }
         guard generation == tabGeneration, let lock, lock == requested else { return }
-        var url: URL?
-        if case .url(let u) = read { url = u }
-        let blocked = FocusLockPolicy.shouldBlock(
-            bundleID: bundleID, lock: lock, ownBundleID: ownBundleID,
-            snoozedUntil: snoozedUntil, now: now(), url: url)
-        if blocked {
-            blockedHost = url.flatMap(SiteRule.host(of:))
-            siteReadFailed = (read == .unreadable)
-        } else {
+        switch read {
+        case .url(let u):
+            let blocked = FocusLockPolicy.shouldBlock(
+                bundleID: bundleID, lock: lock, ownBundleID: ownBundleID,
+                snoozedUntil: snoozedUntil, now: now(), url: u)
+            blockedHost = blocked ? SiteRule.host(of: u) : nil
+            siteReadFailed = false
+            applyBlocked(blocked, lock: lock)
+        case .blank:
             blockedHost = nil
             siteReadFailed = false
+            hideIfShowing()
+        case .denied:
+            blockedHost = nil
+            siteReadFailed = true
+            applyBlocked(true, lock: lock)
+        case .unreadable:
+            blockedHost = nil
+            siteReadFailed = false
+            applyBlocked(true, lock: lock)
+        case .needsConsent:
+            blockedHost = nil
+            siteReadFailed = false
+            hideIfShowing()
+            stopPolling()
+            guard !consentPending else { return }
+            consentPending = true
+            let token = consentGeneration
+            tabReader.requestConsent(bundleID: bundleID) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, self.consentPending, self.consentGeneration == token else { return }
+                    self.consentPending = false
+                    self.handleActivation(bundleID: self.frontmostBundleID())
+                }
+            }
         }
-        applyBlocked(blocked, lock: lock)
     }
 
     private func startPolling() {

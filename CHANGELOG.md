@@ -16,9 +16,9 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/); versions
 ### Known limitations
 - Firefox can't report its current tab, so it is treated as a plain app
   (allowed only if listed under Allowed apps).
-- The first time, macOS asks to let Sharingan control each browser; if
-  refused, that browser stays covered and the reminder explains how to allow
-  it.
+- The first time, macOS asks to let Sharingan control each browser — the
+  reminder steps aside while you answer; if refused, that browser stays
+  covered and the reminder explains how to allow it.
 
 ## [1.13.0] - 2026-11-24
 

@@ -250,6 +250,12 @@ struct FocusLockServiceTests {
             pending.append(completion)
         }
         func complete(_ i: Int, _ r: BrowserTabRead) { pending[i](r) }
+        var consentCalls: [String] = []
+        var consentPending: [@Sendable (Bool) -> Void] = []
+        func requestConsent(bundleID: String, completion: @escaping @Sendable (Bool) -> Void) {
+            consentCalls.append(bundleID)
+            consentPending.append(completion)
+        }
     }
 
     private final class FakeTimer: FocusLockTimer {
@@ -318,15 +324,78 @@ struct FocusLockServiceTests {
         s.release()
     }
 
-    @Test func unreadableShowsHint() async {
+    @Test func deniedShowsHint() async {
+        let (s, p, box, r, _) = makeBrowser()
+        box.front = chrome
+        s.engage(siteLock())
+        r.complete(0, .denied)
+        await Task.yield()
+        #expect(p.showCount == 1)
+        #expect(s.siteReadFailed)
+        #expect(s.blockedHost == nil)
+        s.release()
+    }
+
+    @Test func unreadableBlocksWithoutHint() async {
         let (s, p, box, r, _) = makeBrowser()
         box.front = chrome
         s.engage(siteLock())
         r.complete(0, .unreadable)
         await Task.yield()
         #expect(p.showCount == 1)
-        #expect(s.siteReadFailed)
+        #expect(!s.siteReadFailed)
         #expect(s.blockedHost == nil)
+        s.release()
+    }
+
+    @Test func blankTabIsNeutral() async {
+        let (s, p, box, r, tb) = makeBrowser()
+        box.front = chrome
+        s.engage(siteLock())
+        r.complete(0, url("https://youtube.com"))
+        await Task.yield()
+        #expect(s.isShowing)
+        tb.timers[0].block()
+        r.complete(1, .blank)
+        await Task.yield()
+        #expect(!s.isShowing)
+        #expect(p.hideCount == 1)
+        #expect(!s.siteReadFailed)
+        #expect(s.blockedHost == nil)
+        s.release()
+    }
+
+    @Test func needsConsentHidesOverlayAndAsks() async {
+        let (s, p, box, r, tb) = makeBrowser()
+        box.front = chrome
+        s.engage(siteLock())
+        r.complete(0, url("https://youtube.com"))
+        await Task.yield()
+        #expect(s.isShowing)
+        tb.timers[0].block()
+        r.complete(1, .needsConsent)
+        await Task.yield()
+        #expect(!s.isShowing)
+        #expect(p.hideCount == 1)
+        #expect(r.consentCalls == [chrome])
+        #expect(tb.timers[0].invalidated)
+        r.consentPending[0](true)
+        await Task.yield()
+        await Task.yield()
+        #expect(r.calls.count == 3)
+        s.release()
+    }
+
+    @Test func noPollWhileConsentPending() async {
+        let (s, _, box, r, tb) = makeBrowser()
+        box.front = chrome
+        s.engage(siteLock())
+        r.complete(0, .needsConsent)
+        await Task.yield()
+        #expect(r.consentCalls.count == 1)
+        for t in tb.timers where !t.invalidated { t.block() }
+        s.recheck()
+        #expect(r.calls.count == 1)
         s.release()
     }
 
