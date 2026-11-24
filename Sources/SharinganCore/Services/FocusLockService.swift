@@ -61,6 +61,7 @@ public final class FocusLockService: ObservableObject {
     private var readInFlight = false
     private var consentPending = false
     private var consentGeneration = 0
+    private var consentAsked: Set<String> = []
     private var readSeq = 0
     private var latestReadSeq = 0
     nonisolated(unsafe) private var pollTimer: FocusLockTimer?
@@ -73,7 +74,12 @@ public final class FocusLockService: ObservableObject {
     public func engage(_ newLock: FocusLock) {
         if let current = lock {
             if current == newLock { return }
-            if current.taskID != newLock.taskID { clearSnooze() }
+            if current.taskID != newLock.taskID {
+                clearSnooze()
+                consentPending = false
+                consentGeneration += 1
+                consentAsked.removeAll()
+            }
             hideIfShowing()
         } else {
             clearSnooze()
@@ -89,6 +95,7 @@ public final class FocusLockService: ObservableObject {
         tabGeneration += 1
         consentPending = false
         consentGeneration += 1
+        consentAsked.removeAll()
         hideIfShowing()
         lock = nil
         clearSnooze()
@@ -163,6 +170,8 @@ public final class FocusLockService: ObservableObject {
     private func finishRead(_ read: BrowserTabRead, bundleID: String, lock requested: FocusLock, generation: Int, seq: Int) {
         if seq == latestReadSeq { readInFlight = false }
         guard generation == tabGeneration, let lock, lock == requested else { return }
+        var read = read
+        if read == .needsConsent, consentAsked.contains(bundleID) { read = .denied }
         switch read {
         case .url(let u):
             let blocked = FocusLockPolicy.shouldBlock(
@@ -190,6 +199,7 @@ public final class FocusLockService: ObservableObject {
             stopPolling()
             guard !consentPending else { return }
             consentPending = true
+            consentAsked.insert(bundleID)
             let token = consentGeneration
             tabReader.requestConsent(bundleID: bundleID) { [weak self] _ in
                 Task { @MainActor [weak self] in

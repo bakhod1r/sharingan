@@ -386,6 +386,41 @@ struct FocusLockServiceTests {
         s.release()
     }
 
+    @Test func newTaskClearsConsentPending() async {
+        let (s, _, box, r, _) = makeBrowser()
+        box.front = chrome
+        s.engage(siteLock())
+        r.complete(0, .needsConsent)
+        await Task.yield()
+        s.engage(FocusLock(taskID: UUID(), taskTitle: "Other", allowedApps: [vscode], allowedSites: ["github.com"]))
+        #expect(r.calls.count == 2)
+        s.release()
+    }
+
+    @Test func repeatedNeedsConsentFallsBackToDenied() async {
+        let (s, p, box, r, _) = makeBrowser()
+        box.front = chrome
+        s.engage(siteLock())
+        r.complete(0, .needsConsent)
+        await Task.yield()
+        r.consentPending[0](false)
+        await Task.yield(); await Task.yield()
+        #expect(r.calls.count == 2)
+        r.complete(1, .needsConsent)
+        await Task.yield()
+        #expect(r.consentCalls.count == 1)
+        #expect(p.showCount == 1)
+        #expect(s.siteReadFailed)
+        s.release()
+    }
+
+    @Test func classifyMapsResults() {
+        for v in [nil, "", "   ", "about:blank", "chrome://newtab", "favorites://", "file:///x", "http:///x"] as [String?] {
+            #expect(BrowserTabReader.classify(v) == .blank)
+        }
+        #expect(BrowserTabReader.classify("https://github.com/a") == .url(URL(string: "https://github.com/a")!))
+    }
+
     @Test func noPollWhileConsentPending() async {
         let (s, _, box, r, tb) = makeBrowser()
         box.front = chrome

@@ -37,8 +37,10 @@ public final class BrowserTabReader: BrowserTabReading, @unchecked Sendable {
     /// Blocks; call on `queue` only.
     private func permission(bundleID: String, ask: Bool) -> OSStatus {
         let target = NSAppleEventDescriptor(bundleIdentifier: bundleID)
-        return withUnsafePointer(to: target.aeDesc!.pointee) {
-            AEDeterminePermissionToAutomateTarget($0, typeWildCard, typeWildCard, ask)
+        return withExtendedLifetime(target) {
+            withUnsafePointer(to: target.aeDesc!.pointee) {
+                AEDeterminePermissionToAutomateTarget($0, typeWildCard, typeWildCard, ask)
+            }
         }
     }
 
