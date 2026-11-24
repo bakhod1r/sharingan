@@ -30,7 +30,7 @@ final class FocusLockWindowManager: FocusLockPresenter {
             panel.isMovable = false
             let view = FocusLockView(
                 lock: lock, backTarget: backTarget,
-                onBack: { Self.open(backTarget) },
+                onBack: { Self.open(backTarget, site: lock.allowedSites.first) },
                 onSnooze: { FocusLockService.shared.snooze() },
                 onStop: { [weak self] in self?.onStopSession?() })
             let hosting = FocusLockHostingView(rootView: view)
@@ -90,11 +90,21 @@ final class FocusLockWindowManager: FocusLockPresenter {
         })
     }
 
-    private static func open(_ app: BlockedApp?) {
-        guard let app,
-              let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID)
-        else { return }
-        NSWorkspace.shared.openApplication(at: url, configuration: .init())
+    private static func open(_ app: BlockedApp?, site: String?) {
+        if let app {
+            guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID)
+            else { return }
+            NSWorkspace.shared.openApplication(at: url, configuration: .init())
+        } else if let site, let url = URL(string: "https://\(site)") {
+            let front = NSWorkspace.shared.frontmostApplication
+            if let front, FocusLockPolicy.isBrowser(front.bundleIdentifier),
+               let browserURL = front.bundleURL {
+                NSWorkspace.shared.open([url], withApplicationAt: browserURL,
+                                           configuration: NSWorkspace.OpenConfiguration())
+            } else {
+                NSWorkspace.shared.open(url)
+            }
+        }
     }
 }
 

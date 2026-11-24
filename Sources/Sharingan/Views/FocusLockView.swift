@@ -8,6 +8,7 @@ struct FocusLockView: View {
     let onBack: () -> Void
     let onSnooze: () -> Void
     let onStop: () -> Void
+    @ObservedObject private var service = FocusLockService.shared
 
     var body: some View {
         ZStack {
@@ -27,10 +28,18 @@ struct FocusLockView: View {
                 Text("Stay focused — don't get distracted.")
                     .font(.dsBody)
                     .foregroundStyle(Color.dsSecondary)
+                if let line = FocusLockCopy.siteLine(blockedHost: service.blockedHost,
+                                                     siteReadFailed: service.siteReadFailed) {
+                    Text(line)
+                        .font(.dsCallout)
+                        .foregroundStyle(Color.dsSecondary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 520)
+                }
                 VStack(spacing: DS.Space.md) {
-                    if let backTarget {
+                    if let backText {
                         Button(action: onBack) {
-                            Text("Back to \(backTarget.name)")
+                            Text(backText)
                                 .font(.dsHeadline)
                                 .foregroundStyle(Color.black)
                                 .padding(.horizontal, DS.Space.xl)
@@ -49,6 +58,11 @@ struct FocusLockView: View {
             .padding(DS.Space.xl)
         }
         .ignoresSafeArea()
+    }
+
+    private var backText: String? {
+        if let backTarget { return "Back to \(backTarget.name)" }
+        return FocusLockCopy.siteBackLabel(allowedSites: lock.allowedSites)
     }
 
     private func secondary(_ title: String, action: @escaping () -> Void) -> some View {

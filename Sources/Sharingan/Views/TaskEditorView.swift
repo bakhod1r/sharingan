@@ -22,6 +22,7 @@ struct TaskEditorView: View {
     @State private var subtaskDraft = ""
     @State private var showCustomDue = false
     @State private var showAllowedAppPicker = false
+    @State private var siteDraft = ""
     @FocusState private var titleFocused: Bool
     /// Step narrowing for the Subtasks section. The editor deliberately has
     /// no step *sort* — rows stay in manual order because this sheet is where
@@ -63,6 +64,7 @@ struct TaskEditorView: View {
                     projectField
                     notesSection
                     allowedAppsSection
+                    allowedSitesSection
                     subtasksSection
                     if !history.isEmpty { historySection }
                     if !taskAppTotals.isEmpty { appsUsedSection }
@@ -456,6 +458,57 @@ struct TaskEditorView: View {
         } else {
             Image(systemName: "app.dashed").foregroundStyle(Color.dsTertiary)
         }
+    }
+
+    private var allowedSitesSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Allowed sites").dsSectionLabel()
+            if draft.allowedSites.isEmpty {
+                Text("No allowed sites.")
+                    .font(.system(.caption, design: .rounded))
+                    .foregroundStyle(Color.dsTertiary)
+            } else {
+                FlowLayout(spacing: 6) {
+                    ForEach(draft.allowedSites, id: \.self) { site in
+                        allowedSiteChip(site)
+                    }
+                }
+            }
+            TextField("Add site, e.g. github.com", text: $siteDraft)
+                .textFieldStyle(.plain)
+                .font(.system(.caption, design: .rounded))
+                .padding(.vertical, 6).padding(.horizontal, 10)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.06)))
+                .onSubmit(addSite)
+        }
+    }
+
+    private func addSite() {
+        guard let site = SiteRule.normalize(siteDraft),
+              !draft.allowedSites.contains(site) else { return }
+        draft.allowedSites.append(site)
+        siteDraft = ""
+    }
+
+    private func allowedSiteChip(_ site: String) -> some View {
+        HStack(spacing: 6) {
+            Text(site)
+                .font(.system(.caption, design: .rounded).weight(.medium))
+                .foregroundStyle(.white)
+                .lineLimit(1)
+            Button {
+                draft.allowedSites.removeAll { $0 == site }
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.white.opacity(0.6))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Remove \(site)")
+            .help("Remove \(site)")
+        }
+        .padding(.vertical, 4).padding(.horizontal, 9)
+        .background(Capsule().fill(Color.white.opacity(0.08)))
     }
 
     // MARK: - Subtasks
