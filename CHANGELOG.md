@@ -5,6 +5,21 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/); versions
 
 ## [Unreleased]
 
+### Added
+- **Allowed sites per task.** Next to allowed apps, a task can list sites
+  (e.g. `github.com`, subdomains included). During that task's focus session a
+  browser is allowed only while its current tab is on one of them — any other
+  site brings up the focus reminder, naming the site. Works with Safari,
+  Chrome, Brave, Edge, Arc and Vivaldi. The tab address is read only during a
+  locked session and is never stored or sent.
+
+### Known limitations
+- Firefox can't report its current tab, so it is treated as a plain app
+  (allowed only if listed under Allowed apps).
+- The first time, macOS asks to let Sharingan control each browser; if
+  refused, that browser stays covered and the reminder explains how to allow
+  it.
+
 ## [1.13.0] - 2026-11-24
 
 ### Added

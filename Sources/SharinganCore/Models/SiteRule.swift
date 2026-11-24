@@ -4,16 +4,23 @@ import Foundation
 public enum SiteRule {
     /// Normalizes user input or a URL string to a bare host, or nil if not a valid site.
     public static func normalize(_ input: String) -> String? {
-        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        var trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if !trimmed.contains("://") {
+            if trimmed.hasPrefix("*.") { trimmed.removeFirst(2) }
+            while trimmed.hasPrefix(".") { trimmed.removeFirst() }
+        }
         guard !trimmed.isEmpty else { return nil }
         let withScheme = trimmed.contains("://") ? trimmed : "https://" + trimmed
-        guard let host = URLComponents(string: withScheme)?.host else { return nil }
+        guard var host = URLComponents(string: withScheme)?.host else { return nil }
+        if host.hasSuffix(".") { host.removeLast() }
+        guard host.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-") }) else { return nil }
         return clean(host)
     }
 
     /// `h == r` or `h` is a subdomain of `r`.
     public static func matches(host: String, rule: String) -> Bool {
-        host == rule || host.hasSuffix("." + rule)
+        let h = host.lowercased(), r = rule.lowercased()
+        return h == r || h.hasSuffix("." + r)
     }
 
     /// Normalized host of an http(s) URL; nil for any other scheme or hostless URL.

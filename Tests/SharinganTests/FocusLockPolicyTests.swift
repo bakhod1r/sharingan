@@ -110,6 +110,9 @@ struct FocusLockPolicyTests {
     @Test func otherSiteBlocks() {
         #expect(block(chrome, siteLock(), url: "https://youtube.com"))
     }
+    @Test func spoofedHostBlocks() {
+        #expect(block(chrome, siteLock(), url: "https://github.com.evil.io/"))
+    }
     @Test func unreadableURLBlocks() {
         #expect(block(chrome, siteLock(), url: nil))
     }

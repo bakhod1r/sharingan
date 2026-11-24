@@ -23,6 +23,17 @@ struct SiteRuleTests {
         #expect(!SiteRule.matches(host: "notgithub.com", rule: "github.com"))
     }
 
+    @Test func normalizeForgivesWildcards() {
+        #expect(SiteRule.normalize("*.github.com") == "github.com")
+        #expect(SiteRule.normalize(".github.com") == "github.com")
+        #expect(SiteRule.normalize("github.com.") == "github.com")
+        #expect(SiteRule.normalize("git hub.com") == nil)
+    }
+
+    @Test func matchesIsCaseInsensitive() {
+        #expect(SiteRule.matches(host: "docs.github.com", rule: "GitHub.com"))
+    }
+
     @Test func hostOfURL() {
         #expect(SiteRule.host(of: URL(string: "https://www.github.com/a")!) == "github.com")
         #expect(SiteRule.host(of: URL(string: "about:blank")!) == nil)
