@@ -29,5 +29,7 @@
 	</array>
 	<key>com.apple.developer.ubiquity-kvstore-identifier</key>
 	<string>89LCRZKZ48.com.bakhod1r.sharingan</string>
+	<key>com.apple.security.automation.apple-events</key>
+	<true/>
 </dict>
 </plist>

@@ -239,4 +239,155 @@ struct FocusLockServiceTests {
         #expect(p.showCount == 1)
         s.release()
     }
+
+    // MARK: - Browser tab (allowed sites)
+
+    private final class FakeReader: BrowserTabReading, @unchecked Sendable {
+        var calls: [String] = []
+        var pending: [@Sendable (BrowserTabRead) -> Void] = []
+        func activeTabURL(bundleID: String, completion: @escaping @Sendable (BrowserTabRead) -> Void) {
+            calls.append(bundleID)
+            pending.append(completion)
+        }
+        func complete(_ i: Int, _ r: BrowserTabRead) { pending[i](r) }
+    }
+
+    private final class FakeTimer: FocusLockTimer {
+        var invalidated = false
+        let block: @MainActor () -> Void
+        init(_ b: @escaping @MainActor () -> Void) { block = b }
+        func invalidate() { invalidated = true }
+    }
+
+    private let chrome = "com.google.Chrome"
+
+    private func makeBrowser() -> (FocusLockService, FakeFocusLockPresenter, Box, FakeReader, TimerBox) {
+        let (s, p, box) = make()
+        let r = FakeReader()
+        let tb = TimerBox()
+        s.tabReader = r
+        s.makeTimer = { _, f in let t = FakeTimer(f); tb.timers.append(t); return t }
+        return (s, p, box, r, tb)
+    }
+    private final class TimerBox { var timers: [FakeTimer] = [] }
+
+    private func siteLock(apps: [BlockedApp]? = nil) -> FocusLock {
+        FocusLock(taskID: taskID, taskTitle: "Write", allowedApps: apps ?? [vscode], allowedSites: ["github.com"])
+    }
+    private func url(_ s: String) -> BrowserTabRead { .url(URL(string: s)!) }
+
+    @Test func browserOnAllowedSiteNoLock() async {
+        let (s, p, box, r, _) = makeBrowser()
+        box.front = chrome
+        s.engage(siteLock())
+        #expect(r.calls == [chrome])
+        r.complete(0, url("https://docs.github.com/x"))
+        await Task.yield()
+        #expect(p.showCount == 0)
+        #expect(!s.isShowing)
+        s.release()
+    }
+
+    @Test func browserOnOtherSiteLocks() async {
+        let (s, p, box, r, _) = makeBrowser()
+        box.front = chrome
+        s.engage(siteLock())
+        r.complete(0, url("https://www.youtube.com/watch"))
+        await Task.yield()
+        #expect(p.showCount == 1)
+        #expect(s.blockedHost == "youtube.com")
+        #expect(!s.siteReadFailed)
+        s.release()
+    }
+
+    @Test func tabSwitchUnlocksOnPoll() async {
+        let (s, p, box, r, tb) = makeBrowser()
+        box.front = chrome
+        s.engage(siteLock())
+        r.complete(0, url("https://youtube.com"))
+        await Task.yield()
+        #expect(s.isShowing)
+        #expect(tb.timers.count == 1)
+        tb.timers[0].block()
+        #expect(r.calls.count == 2)
+        r.complete(1, url("https://github.com/a"))
+        await Task.yield()
+        #expect(!s.isShowing)
+        #expect(p.hideCount == 1)
+        #expect(s.blockedHost == nil)
+        s.release()
+    }
+
+    @Test func unreadableShowsHint() async {
+        let (s, p, box, r, _) = makeBrowser()
+        box.front = chrome
+        s.engage(siteLock())
+        r.complete(0, .unreadable)
+        await Task.yield()
+        #expect(p.showCount == 1)
+        #expect(s.siteReadFailed)
+        #expect(s.blockedHost == nil)
+        s.release()
+    }
+
+    @Test func pollingStopsOnRelease() async {
+        let (s, _, box, r, tb) = makeBrowser()
+        box.front = chrome
+        s.engage(siteLock())
+        r.complete(0, url("https://youtube.com"))
+        await Task.yield()
+        s.release()
+        #expect(tb.timers[0].invalidated)
+        #expect(s.blockedHost == nil)
+        #expect(!s.siteReadFailed)
+    }
+
+    @Test func pollingStopsWhenNonBrowserFrontmost() async {
+        let (s, _, box, r, tb) = makeBrowser()
+        box.front = chrome
+        s.engage(siteLock())
+        r.complete(0, url("https://youtube.com"))
+        await Task.yield()
+        box.front = "com.microsoft.VSCode"
+        tb.timers[0].block()
+        #expect(tb.timers[0].invalidated)
+        #expect(r.calls.count == 1)
+        #expect(!s.isShowing)
+        s.release()
+    }
+
+    @Test func browserInAllowedAppsNeverRead() {
+        let (s, p, box, r, tb) = makeBrowser()
+        box.front = chrome
+        s.engage(siteLock(apps: [BlockedApp(bundleID: chrome, name: "Chrome")]))
+        #expect(r.calls.isEmpty)
+        #expect(tb.timers.isEmpty)
+        #expect(p.showCount == 0)
+        s.release()
+    }
+
+    @Test func snoozedBrowserNotRead() {
+        let (s, _, box, r, tb) = makeBrowser()
+        box.front = chrome
+        s.engage(siteLock())
+        s.snooze()
+        let before = r.calls.count
+        s.handleActivation(bundleID: chrome)
+        #expect(r.calls.count == before)
+        #expect(tb.timers.allSatisfy { $0.invalidated })
+        s.release()
+    }
+
+    @Test func staleReadIgnored() async {
+        let (s, p, box, r, _) = makeBrowser()
+        box.front = chrome
+        s.engage(siteLock())
+        s.handleActivation(bundleID: "ru.keepcoder.Telegram")
+        #expect(p.showCount == 1)
+        r.complete(0, url("https://github.com"))
+        await Task.yield()
+        #expect(s.isShowing)
+        #expect(p.hideCount == 0)
+        s.release()
+    }
 }
