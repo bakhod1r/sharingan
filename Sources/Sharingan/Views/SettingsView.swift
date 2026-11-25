@@ -346,6 +346,8 @@ struct SettingsView: View {
                                unit: "pomodoros")
                 }
 
+                autoAndRepeatSection
+
                 Section("Floating widget") {
                     ToggleRow(title: "Floating widget",
                               isOn: $settings.dockWidgetEnabled)
@@ -757,11 +759,7 @@ struct SettingsView: View {
                         .foregroundStyle(.secondary)
                 }
 
-                Section("Auto-start") {
-                    ToggleRow(title: "Auto-start focus",
-                              isOn: $settings.autoStartFocus)
-                    ToggleRow(title: "Auto-start break",
-                              isOn: $settings.autoStartBreak)
+                Section("Startup") {
                     ToggleRow(title: "Launch at login",
                               isOn: $settings.launchAtLogin)
                     if !LaunchAtLoginService.shared.isSupported {
@@ -885,6 +883,45 @@ struct SettingsView: View {
         }
     }
 
+    /// Auto mode (the menu-bar ∞: focus ↔ break hands-free) and back-to-back
+    /// focus in one place. The per-phase toggles show only while Auto mode is
+    /// off — with it on, both are on by definition.
+    private var autoAndRepeatSection: some View {
+        Section("Auto & repeat") {
+            ToggleRow(title: "Auto mode", isOn: $settings.autoCycle)
+            Text("Focus → break → focus runs continuously. Same as ∞ in the menu bar.")
+                .font(.system(.caption2, design: .rounded))
+                .foregroundStyle(.white.opacity(0.6))
+            if !settings.autoCycle {
+                ToggleRow(title: "Auto-start focus",
+                          isOn: $settings.autoStartFocus)
+                    .padding(.leading, 16)
+                ToggleRow(title: "Auto-start break",
+                          isOn: $settings.autoStartBreak)
+                    .padding(.leading, 16)
+            }
+            ToggleRow(title: "Back-to-back focus",
+                      isOn: $settings.repeatConfig.enabled)
+            Text("Several focus sessions in a row, no break between.")
+                .font(.system(.caption2, design: .rounded))
+                .foregroundStyle(.white.opacity(0.6))
+            if settings.repeatConfig.enabled {
+                StepperRow(title: "Sessions",
+                           value: Binding(
+                               get: { settings.repeatConfig.count },
+                               set: { settings.repeatConfig.count = $0 }),
+                           unit: "×")
+                    .padding(.leading, 16)
+                StepperRow(title: "Delay",
+                           value: Binding(
+                               get: { Int(settings.repeatConfig.delaySeconds / 60) },
+                               set: { settings.repeatConfig.delaySeconds = TimeInterval($0) * 60 }),
+                           unit: "min", range: 0...600)
+                    .padding(.leading, 16)
+            }
+        }
+    }
+
     /// Rows shown only inside the "Advanced settings" accordion at the
     /// bottom of a category page. Empty for General, Voice, and Shortcuts
     /// (`SettingsCategory.hasAdvancedRows == false` for those, so the
@@ -907,27 +944,6 @@ struct SettingsView: View {
 
                     ToggleRow(title: "Flash at 5 seconds left",
                               isOn: $settings.flashAtFiveSecLeft)
-                }
-
-                Section("Repeat") {
-                    ToggleRow(title: "Repeat enabled",
-                              isOn: $settings.repeatConfig.enabled)
-                    if settings.repeatConfig.enabled {
-                        ToggleRow(title: "Endless (repeat forever)",
-                                  isOn: $settings.repeatConfig.endless)
-                        if !settings.repeatConfig.endless {
-                            StepperRow(title: "Repeat count",
-                                       value: Binding(
-                                           get: { settings.repeatConfig.count },
-                                           set: { settings.repeatConfig.count = $0 }),
-                                       unit: "×")
-                        }
-                        StepperRow(title: "Delay",
-                                   value: Binding(
-                                       get: { Int(settings.repeatConfig.delaySeconds / 60) },
-                                       set: { settings.repeatConfig.delaySeconds = TimeInterval($0) * 60 }),
-                                   unit: "min")
-                    }
                 }
 
         case .notch:

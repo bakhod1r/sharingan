@@ -5,6 +5,18 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/); versions
 
 ## [Unreleased]
 
+### Changed
+- **Auto & repeat in one place.** Settings → Timer now has a single
+  "Auto & repeat" section: *Auto mode* (same as ∞ in the menu bar), the
+  per-phase auto-start toggles, and *Back-to-back focus* (N focus sessions
+  in a row, no break). Auto-start moved here from General.
+
+### Fixed
+- **Auto mode could not be turned off.** "Endless repeat" looped focus ↔
+  break exactly like Auto mode but ignored the auto-start toggles, so
+  switching ∞ or *Auto-start focus* off did nothing. Endless repeat is gone;
+  saved settings that used it open with Auto mode on, which now turns off.
+
 ## [1.13.0] - 2026-11-24
 
 ### Added

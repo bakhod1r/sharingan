@@ -390,6 +390,11 @@ public struct PomodoroSettings: Codable, Equatable, Sendable {
         case focusMinutes, shortBreakMinutes
     }
 
+    /// The pre-1.14 `repeatConfig.endless` flag, read only to migrate it.
+    private struct LegacyRepeat: Decodable {
+        var endless: Bool?
+    }
+
     // Defensive decoding: settings are stored as one JSON blob and new fields are
     // added often. With synthesized Decodable, an older blob missing ANY key would
     // throw and the whole settings object would silently reset to defaults. Decode
@@ -438,6 +443,15 @@ public struct PomodoroSettings: Codable, Equatable, Sendable {
         theme = try c.decodeIfPresent(SharinganTheme.self, forKey: .theme) ?? d.theme
         textSize = ((try? c.decodeIfPresent(TextSize.self, forKey: .textSize)) ?? nil) ?? d.textSize
         repeatConfig = try c.decodeIfPresent(RepeatConfig.self, forKey: .repeatConfig) ?? d.repeatConfig
+        // Pre-1.14 "Endless repeat" looped focus ↔ break forever — exactly Auto
+        // mode — but silently overrode the auto-start toggles. Fold it into
+        // Auto mode so the toggles are the single source of truth again.
+        if repeatConfig.enabled,
+           (try? c.decodeIfPresent(LegacyRepeat.self, forKey: .repeatConfig))??.endless == true {
+            autoStartFocus = true
+            autoStartBreak = true
+            repeatConfig.enabled = false
+        }
         flashAtFiveSecLeft = try c.decodeIfPresent(Bool.self, forKey: .flashAtFiveSecLeft) ?? d.flashAtFiveSecLeft
         // Note: the `floating*` fields (Task 11 removed the floating timer) are
         // gone from this struct on purpose. `CodingKeys` is synthesized from the

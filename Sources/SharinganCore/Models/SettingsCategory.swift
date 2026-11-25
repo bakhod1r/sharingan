@@ -30,14 +30,14 @@ public enum SettingsCategory: String, CaseIterable, Identifiable, Hashable, Send
 
     public var subtitle: String {
         switch self {
-        case .timer:     return "Durations, mode, repeat, Floating widget"
+        case .timer:     return "Durations, auto & repeat, Floating widget"
         case .notch:     return "Island, ears, what it shows"
         case .tasks:     return "Goal, estimates, weekly planning, badges"
         case .breaks:    return "Break screen, ambience, brightness"
         case .focus:     return "App blocking, reminders"
         case .eyeCare:   return "Exercises, camera tracking"
         case .sharingan: return "Iris style, desktop wallpaper, spin"
-        case .general:   return "Theme, auto-start, sound, notifications"
+        case .general:   return "Theme, sound, notifications"
         case .voice:     return "Spoken instructions"
         case .shortcuts: return "Global keyboard shortcuts"
         }
@@ -64,7 +64,7 @@ public enum SettingsCategory: String, CaseIterable, Identifiable, Hashable, Send
         switch self {
         case .timer:
             return ["duration", "minutes", "pomodoro", "focus length", "mode",
-                    "countdown", "count up", "repeat", "endless",
+                    "countdown", "count up", "repeat", "back-to-back", "auto", "auto-start", "auto start", "endless",
                     "opacity", "size", "small", "medium", "large", "preset",
                     "today panel", "panel", "desktop", "widget", "dock"]
         case .notch:
@@ -88,7 +88,7 @@ public enum SettingsCategory: String, CaseIterable, Identifiable, Hashable, Send
                     "wallpaper", "desktop", "spin", "eyes", "follow", "mouse"]
         case .general:
             return ["theme", "appearance", "liquid", "glass",
-                    "auto-start", "auto start", "sound", "alarm", "chime",
+                    "sound", "alarm", "chime",
                     "notification", "launch at login", "startup",
                     "menu bar icon", "dock", "spin", "animate", "animation",
                     "icloud", "sync", "cloud", "mirror"]
