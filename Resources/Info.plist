@@ -15,7 +15,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.17.1</string>
+	<string>1.18.0</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -33,12 +33,12 @@
 	<string>14.0</string>
 	<key>LSUIElement</key>
 	<true/>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>Sharingan reads the current tab's address during a focus session, to check it against the task's allowed sites. It is never stored or sent anywhere.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Sharingan uses the camera to check your eye exercises during breaks and, if you enable it, to notice when you look away during focus. Video never leaves your Mac.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
-	<key>NSAppleEventsUsageDescription</key>
-	<string>Sharingan reads the current tab's address during a focus session, to check it against the task's allowed sites. It is never stored or sent anywhere.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 mrb. All rights reserved. Contact: bakhodiryashinmansur@gmail.com</string>
 	<key>NSUserNotificationsUsageDescription</key>
