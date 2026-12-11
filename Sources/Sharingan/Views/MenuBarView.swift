@@ -395,14 +395,18 @@ private struct SyncFooterButton: View {
 
     var body: some View {
         Button { engine.syncNow() } label: {
-            Label("Sync", systemImage: "arrow.triangle.2.circlepath")
-                .font(.system(.callout, design: .rounded).weight(.medium))
-                .rotationEffect(.degrees(engine.status.isActive ? 360 : 0))
-                .animation(
-                    engine.status.isActive
-                        ? .linear(duration: 1).repeatForever(autoreverses: false)
-                        : .default,
-                    value: engine.status.isActive)
+            // Only the icon spins while syncing; the "Sync" text stays put.
+            HStack(spacing: 6) {
+                Image(systemName: "arrow.triangle.2.circlepath")
+                    .rotationEffect(.degrees(engine.status.isActive ? 360 : 0))
+                    .animation(
+                        engine.status.isActive
+                            ? .linear(duration: 1).repeatForever(autoreverses: false)
+                            : .default,
+                        value: engine.status.isActive)
+                Text("Sync")
+            }
+            .font(.system(.callout, design: .rounded).weight(.medium))
         }
         .buttonStyle(.pressableSubtle)
         .foregroundStyle(.secondary)
