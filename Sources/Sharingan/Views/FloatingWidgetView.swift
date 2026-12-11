@@ -141,9 +141,9 @@ struct FloatingWidgetView: View {
         let dots = FloatingWidgetPomodoroDots.plan(
             taskEstimate: task?.effectiveEstimate,
             taskDone: task?.pomodorosDone ?? 0,
-            repeatEnabled: rc.enabled, repeatEndless: rc.endless,
+            repeatEnabled: rc.enabled,
             repeatCount: rc.count,
-            sessionsDone: rc.enabled && !rc.endless
+            sessionsDone: rc.enabled
                 ? timer.repeatIndex : timer.cyclesCompletedInRound)
         return HStack(spacing: 3 * k) {
             ForEach(0..<dots.total, id: \.self) { i in

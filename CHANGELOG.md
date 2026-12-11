@@ -5,6 +5,8 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/); versions
 
 ## [Unreleased]
 
+## [1.18.0] - 2026-12-11
+
 ### Added
 - **Allowed sites per task.** Next to allowed apps, a task can list sites
   (e.g. `github.com`, subdomains included). During that task's focus session a
@@ -12,6 +14,21 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/); versions
   site brings up the focus reminder, naming the site. Works with Safari,
   Chrome, Brave, Edge, Arc and Vivaldi. The tab address is read only during a
   locked session and is never stored or sent.
+
+### Changed
+- **Auto & repeat in one place.** Settings → Timer now has a single
+  "Auto & repeat" section: *Auto mode* (same as ∞ in the menu bar), the
+  per-phase auto-start toggles, and *Back-to-back focus* (N focus sessions
+  in a row, no break). Auto-start moved here from General.
+
+### Fixed
+- **Auto mode could not be turned off.** "Endless repeat" looped focus ↔
+  break exactly like Auto mode but ignored the auto-start toggles, so
+  switching ∞ or *Auto-start focus* off did nothing. Endless repeat is gone;
+  saved settings that used it open with Auto mode on, which now turns off.
+- **Menu bar icons next to the notch can be clicked again.** The notch panel
+  is now only as wide as the island while it is closed.
+- Syncing spins only the icon in the menu bar; the "Sync" label stays still.
 
 ### Known limitations
 - Firefox can't report its current tab, so it is treated as a plain app

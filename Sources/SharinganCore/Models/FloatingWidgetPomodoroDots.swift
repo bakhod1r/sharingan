@@ -21,7 +21,7 @@ public struct FloatingWidgetPomodoroDots: Equatable, Sendable {
     public let filled: Int
 
     public static func plan(taskEstimate: Int?, taskDone: Int,
-                            repeatEnabled: Bool, repeatEndless: Bool,
+                            repeatEnabled: Bool,
                             repeatCount: Int, sessionsDone: Int)
         -> FloatingWidgetPomodoroDots
     {
@@ -30,7 +30,7 @@ public struct FloatingWidgetPomodoroDots: Equatable, Sendable {
         if let est = taskEstimate {
             total = est
             done = taskDone
-        } else if repeatEnabled && !repeatEndless {
+        } else if repeatEnabled {
             total = repeatCount
             done = sessionsDone
         } else {
