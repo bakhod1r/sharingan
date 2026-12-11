@@ -45,6 +45,15 @@ public final class PomodoroTimer: ObservableObject {
     public func applyRemoteStats(_ value: PomodoroStats) {
         stats = value
     }
+
+    /// The other Macs' published per-device counts (empty with sync off).
+    @Published public var remoteDeviceStats: [DeviceDailyStats] = []
+
+    /// This Mac's stats folded together with the other Macs' counts — what
+    /// DISPLAY surfaces (menu bar, analytics, widget, streak badge) show. The
+    /// local `stats` stays the source for crediting, long-break cadence and
+    /// goal detection, so those never change behaviour with sync on or off.
+    public var combinedStats: PomodoroStats { stats.combined(with: remoteDeviceStats) }
     @Published public private(set) var isFlashing: Bool = false
 
     @Published public var settings: PomodoroSettings {
@@ -53,6 +62,30 @@ public final class PomodoroTimer: ObservableObject {
             // A new `longBreakEvery` changes the modulus behind `X/N`.
             cyclesCompletedInRound = roundProgress()
         }
+    }
+
+    /// Forced break: consulted when a BREAK reaches its end; returning false
+    /// holds the break in overtime (overlay stays up, +time counts up) until it
+    /// returns true or the user skips/stops. Never consulted for focus.
+    public var breakCompletionGate: (() -> Bool)?
+    public var isOvertime: Bool { clock.isOvertime }
+    /// A break is on and the gate is currently holding it.
+    public var isBreakGateClosed: Bool {
+        guard effectivePhase.isBreak, let gate = breakCompletionGate else { return false }
+        return !gate()
+    }
+
+    /// Re-check the gate now (e.g. the validator just reported completion) and
+    /// finish a break that is waiting in overtime.
+    public func releaseBreakGate() {
+        guard isOvertime, phase.isBreak, let gate = breakCompletionGate, gate() else { return }
+        clearOvertime()
+        phaseComplete()
+    }
+
+    private func clearOvertime() {
+        if clock.isOvertime { clock.isOvertime = false }
+        if clock.overtimeSeconds != 0 { clock.overtimeSeconds = 0 }
     }
 
     private var tickTask: Task<Void, Never>?
@@ -91,6 +124,21 @@ public final class PomodoroTimer: ObservableObject {
     }
 
     public var isCountUpMode: Bool { mode == .countUp }
+
+    /// The number a timer face should show: elapsed time in count-up mode,
+    /// remaining time in countdown mode. Applies to every phase (the tick loop
+    /// counts breaks up too, ending at `totalSeconds`). Reads `clock`, so
+    /// views that show it must observe `clock` like they do for `remainingSeconds`.
+    public var displaySeconds: TimeInterval {
+        Self.displaySeconds(countUp: isCountUpMode,
+                            elapsed: elapsedSeconds, remaining: remainingSeconds)
+    }
+
+    nonisolated public static func displaySeconds(countUp: Bool,
+                                                  elapsed: TimeInterval,
+                                                  remaining: TimeInterval) -> TimeInterval {
+        countUp ? elapsed : remaining
+    }
 
     private var previousPhase: PomodoroPhase = .focus
     private var fiveMinSent = false
@@ -165,6 +213,7 @@ public final class PomodoroTimer: ObservableObject {
         isRunning = false
         cancelLoop()
         cancelRepeatJob()
+        clearOvertime()
         durationOverride = nil
         remainingSeconds = settings.duration(for: .focus)
         elapsedSeconds = 0
@@ -345,14 +394,27 @@ public final class PomodoroTimer: ObservableObject {
         syncPrecise()
         tickTask = Task { @MainActor [weak self] in
             while !Task.isCancelled, let s = self, s.isRunning {
-                let delay = Self.nextTickDelay(remaining: s.preciseRemaining,
-                                               elapsed: s.preciseElapsed, mode: s.mode)
+                let delay = s.isOvertime
+                    ? 0.5
+                    : Self.nextTickDelay(remaining: s.preciseRemaining,
+                                         elapsed: s.preciseElapsed, mode: s.mode)
                 try? await Task.sleep(for: .seconds(delay))
                 guard !Task.isCancelled else { return }
                 let now = Date.now
                 let dt = Self.effectiveTickDelta(
                     now.timeIntervalSince(s.lastTickDate ?? now), phase: s.phase)
                 s.lastTickDate = now
+                if s.isOvertime {
+                    // Held break: only the +time runs; the gate is re-checked
+                    // every wake so camera fail-safes can release it.
+                    if let gate = s.breakCompletionGate, !gate() {
+                        s.clock.overtimeSeconds += dt
+                        continue
+                    }
+                    s.clearOvertime()
+                    s.phaseComplete()
+                    return
+                }
                 switch s.mode {
                 case .countdown:
                     s.preciseRemaining -= dt
@@ -370,16 +432,25 @@ public final class PomodoroTimer: ObservableObject {
                 if s.preciseRemaining <= 0 && !s.isCountUpMode {
                     s.preciseRemaining = 0
                     s.remainingSeconds = 0
+                    if s.holdsBreak() { continue }
                     s.phaseComplete()
                     return
                 }
                 if s.isCountUpMode && s.preciseElapsed >= s.totalSeconds {
                     s.elapsedSeconds = s.preciseElapsed
+                    if s.holdsBreak() { continue }
                     s.phaseComplete()
                     return
                 }
             }
         }
+    }
+
+    /// Break reached its end: if the gate says hold, enter overtime.
+    private func holdsBreak() -> Bool {
+        guard phase.isBreak, let gate = breakCompletionGate, !gate() else { return false }
+        clock.isOvertime = true
+        return true
     }
 
     private func cancelLoop() {
@@ -438,7 +509,12 @@ public final class PomodoroTimer: ObservableObject {
         // Log the finished session before any transition wipes durationOverride.
         postSessionEnd(completed: true, elapsed: totalSeconds,
                        mirrored: isMirroredSession)
-        if phase == .focus {
+        // Credit only a session THIS Mac owns. A mirrored focus (the other Mac's
+        // session, applied here by the active-timer sync) completes on both
+        // Macs; if both credited it, the per-device counts that sync across
+        // Macs would sum to two pomodoros for one. The owner credits it and
+        // publishes it; this Mac sees it through `combinedStats`.
+        if phase == .focus && !isMirroredSession {
             stats.registerFocusCompletion()
             persist(stats)
             // Long-break cadence keys off the *day's* total completions, not a
@@ -555,6 +631,7 @@ public final class PomodoroTimer: ObservableObject {
     private func transitionToNext(auto: Bool = false, focusCompleted: Bool = false) {
         // A new phase always uses its own settings duration.
         durationOverride = nil
+        clearOvertime()
         switch phase {
         case .focus:
             // Guard the divisor: a user-entered `longBreakEvery` of 0 would trap

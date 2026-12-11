@@ -42,12 +42,15 @@ public final class SharinganCoordinator: ObservableObject {
     private let taskStore: TaskStore
     private let focusLock: FocusLockService
     private let appBlocker: AppBlockerService
+    private let focusAttention: FocusAttentionService
     private var cliObservers: [String: Any] = [:]
     private var snapshotCancellable: AnyCancellable?
 
     /// iCloud sync, when the user has turned it on (owned by the AppDelegate).
     private weak var syncEngine: CloudSyncEngine?
     private var syncCancellable: AnyCancellable?
+    private var statsPublishCancellable: AnyCancellable?
+    private var remoteStatsCancellable: AnyCancellable?
     /// The last timer state pushed to sync — publish only when the session
     /// payload really changed (the phase/isRunning sinks fire on every
     /// assignment, including no-op rewrites).
@@ -62,15 +65,24 @@ public final class SharinganCoordinator: ObservableObject {
     public init(timer: PomodoroTimer, focusQueue: FocusQueue? = nil,
                 taskStore: TaskStore? = nil,
                 focusLock: FocusLockService? = nil,
-                appBlocker: AppBlockerService? = nil) {
+                appBlocker: AppBlockerService? = nil,
+                focusAttention: FocusAttentionService? = nil) {
         self.timer = timer
         self.taskStore = taskStore ?? TaskStore.shared
         self.focusLock = focusLock ?? FocusLockService.shared
         self.appBlocker = appBlocker ?? AppBlockerService.shared
+        self.focusAttention = focusAttention ?? FocusAttentionService.shared
         self.focusQueue = focusQueue ?? FocusQueue()
         // Prime the reward baseline from the already-earned streak so restarting
         // the app doesn't re-announce milestones the user passed days ago.
-        StreakRewardCenter.shared.prime(streak: timer.stats.streak.currentStreak)
+        StreakRewardCenter.shared.prime(streak: timer.combinedStats.streak.currentStreak)
+        let store = self.taskStore
+        self.focusAttention.pauseTimer = { [weak timer] in timer?.pause() }
+        self.focusAttention.resumeTimer = { [weak timer] in
+            guard let timer, timer.phase == .paused, timer.effectivePhase == .focus else { return }
+            timer.start()
+        }
+        self.focusAttention.taskTitle = { store.activeTask?.title }
         observe()
         checkBurnout()
     }
@@ -98,6 +110,14 @@ public final class SharinganCoordinator: ObservableObject {
             identifier: "sharingan.burnout")
     }
 
+    /// Skip requested from outside the break screen (global shortcut, URL,
+    /// CLI). A forced break that is still holding ignores it; the break
+    /// screen's own emergency Esc-hold calls `timer.skip()` directly.
+    public func requestSkip() {
+        guard !timer.isBreakGateClosed else { return }
+        timer.skip()
+    }
+
     public func installShortcuts() {
         guard timer.settings.globalShortcutsEnabled else {
             shortcuts.unregister()
@@ -105,7 +125,7 @@ public final class SharinganCoordinator: ObservableObject {
         }
         let actions: [GlobalShortcut: () -> Void] = [
             .toggle:        { [weak self] in self?.toggleRespectingTaskGuard() },
-            .skip:         { [weak self] in self?.timer.skip() },
+            .skip:         { [weak self] in self?.requestSkip() },
             .reset:        { [weak self] in self?.timer.stop() },
             .addFive:      { [weak self] in self?.timer.addTime(300) },
             // Compat (Task 11): the floating timer this shortcut used to show/hide
@@ -129,14 +149,42 @@ public final class SharinganCoordinator: ObservableObject {
     /// "require a task" rule is on and nothing is selected — pop the quick-add
     /// window instead so the user can capture one.
     public func toggleRespectingTaskGuard() {
-        if !timer.isRunning,
-           timer.phase == .focus,
-           timer.settings.requireTaskForFocus,
-           TaskStore.shared.activeTask == nil {
+        if Self.focusStartBlocked(isRunning: timer.isRunning, phase: timer.phase,
+                                  requireTask: timer.settings.requireTaskForFocus,
+                                  hasActiveTask: TaskStore.shared.activeTask != nil) {
             quickAddController?.showQuickAdd()
             return
         }
         timer.toggle()
+    }
+
+    /// True when starting now would begin a fresh focus session that the
+    /// "require a task" rule forbids (nothing selected). A paused session
+    /// (`phase == .paused`) and breaks are never blocked.
+    nonisolated public static func focusStartBlocked(isRunning: Bool,
+                                                     phase: PomodoroPhase,
+                                                     requireTask: Bool,
+                                                     hasActiveTask: Bool) -> Bool {
+        !isRunning && phase == .focus && requireTask && !hasActiveTask
+    }
+
+    /// The one non-toggling Start entry point (▶︎ buttons, menu). A break —
+    /// pending or paused mid-way — is started/resumed as a break instead of
+    /// being replaced by a focus session; a fresh focus honors the "require a
+    /// task" guard (quick-add pops instead of starting).
+    public func startRespectingTaskGuard(kind: PomodoroKind? = nil) {
+        guard !timer.isRunning else { return }
+        if timer.effectivePhase.isBreak {
+            timer.start()
+            return
+        }
+        if Self.focusStartBlocked(isRunning: false, phase: timer.phase,
+                                  requireTask: timer.settings.requireTaskForFocus,
+                                  hasActiveTask: TaskStore.shared.activeTask != nil) {
+            quickAddController?.showQuickAdd()
+            return
+        }
+        timer.startFocusSession(kind: kind)
     }
 
     public func syncAlarm() {
@@ -148,12 +196,11 @@ public final class SharinganCoordinator: ObservableObject {
     }
 
     public func syncCamera() {
-        // The camera runs ONLY during a break (started/stopped by BreakView), never
-        // during focus. So we don't start anything here — we only tear it down if
-        // the feature was switched off while a break happens to be active.
+        // Break exercises lease the camera (BreakWindowManager); the focus
+        // attention guard holds its own lease. We only drop the BREAK lease if the
+        // feature was switched off mid-break — the guard's lease is untouched.
         guard !timer.settings.cameraEyeTrackingEnabled else { return }
-        EyeTracker.shared.stop()
-        CameraService.shared.stop()
+        EyeTracker.shared.release(.breakExercise)
     }
 
     /// Like the Floating widget, the today panel is not tied to a running
@@ -181,7 +228,7 @@ public final class SharinganCoordinator: ObservableObject {
         cliObservers["start"]    = CLIBridge.observe(CLIBridge.darwinCommandStart)    { [weak self] p in self?.cliStart(payload: p) }
         cliObservers["pause"]    = CLIBridge.observe(CLIBridge.darwinCommandPause)   { [weak self] _ in self?.timer.pause() }
         cliObservers["resume"]   = CLIBridge.observe(CLIBridge.darwinCommandResume)  { [weak self] _ in self?.timer.start() }
-        cliObservers["skip"]     = CLIBridge.observe(CLIBridge.darwinCommandSkip)    { [weak self] _ in self?.timer.skip() }
+        cliObservers["skip"]     = CLIBridge.observe(CLIBridge.darwinCommandSkip)    { [weak self] _ in self?.requestSkip() }
         cliObservers["stop"]     = CLIBridge.observe(CLIBridge.darwinCommandStop)    { [weak self] _ in self?.timer.stop() }
         cliObservers["add"]      = CLIBridge.observe(CLIBridge.darwinCommandAdd)     { [weak self] p in self?.cliAdjust(payload: p, negative: false) }
         cliObservers["remove"]   = CLIBridge.observe(CLIBridge.darwinCommandRemove)  { [weak self] p in self?.cliAdjust(payload: p, negative: true) }
@@ -222,11 +269,30 @@ public final class SharinganCoordinator: ObservableObject {
             .receive(on: DispatchQueue.main)
             .compactMap { $0 }
             .sink { [weak self] state in self?.applyRemoteTimer(state) }
+
+        // Per-device pomodoro counts: publish ours, show the sum with theirs.
+        let publishLocalStats = { [weak engine, weak timer] in
+            guard let engine, let timer else { return }
+            engine.publishLocalStats(DeviceDailyStats(
+                from: timer.stats, deviceID: DeviceIdentity.current,
+                deviceName: DeviceIdentity.name))
+        }
+        publishLocalStats()
+        statsPublishCancellable = timer.$stats
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { _ in publishLocalStats() }
+        remoteStatsCancellable = engine.$remoteDeviceStats
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] remote in self?.timer.remoteDeviceStats = remote }
     }
 
     public func uninstallSync() {
         syncEngine = nil
         syncCancellable = nil
+        statsPublishCancellable = nil
+        remoteStatsCancellable = nil
+        timer.remoteDeviceStats = []
     }
 
     /// This Mac's session as an ActiveTimerState snapshot (see that type for
@@ -322,7 +388,7 @@ public final class SharinganCoordinator: ObservableObject {
         case .resume:
             timer.start()
         case .skip:
-            timer.skip()
+            requestSkip()
         case .reset:
             timer.stop()
         case .addTask(let text):
@@ -385,7 +451,7 @@ public final class SharinganCoordinator: ObservableObject {
             if !timer.isRunning { timer.start() }
         } else if let parsed = NaturalLanguageParser.parse(p) {
             timer.applyParsed(parsed)
-            if case .setDuration = parsed.kind, !timer.isRunning { timer.start() }
+            if Self.cliStartShouldRun(parsed.kind), !timer.isRunning { timer.start() }
         } else if let mins = Int(p) {
             timer.setCustomDuration(TimeInterval(mins) * 60)
             if !timer.isRunning { timer.start() }
@@ -393,18 +459,38 @@ public final class SharinganCoordinator: ObservableObject {
         publishSnapshot()
     }
 
+    /// `tired start <input>` runs the timer for absolute inputs (duration or
+    /// clock time); relative add/remove keep the current run state.
+    public static func cliStartShouldRun(_ kind: ParsedTimerInput.Kind) -> Bool {
+        switch kind {
+        case .setDuration, .setTargetTime: return true
+        case .addTime, .removeTime: return false
+        }
+    }
+
     private func cliAdjust(payload: String?, negative: Bool) {
+        if let delta = Self.cliAdjustment(payload: payload, negative: negative) {
+            timer.addTime(delta)
+        }
+        publishSnapshot()
+    }
+
+    /// Signed seconds for `tired add|remove <payload>`; nil when unparseable.
+    /// `5m` (no sign) parses as `.setDuration` — the verb carries the direction.
+    static func cliAdjustment(payload: String?, negative: Bool) -> TimeInterval? {
         let p = payload ?? "5m"
         let parsed = NaturalLanguageParser.parse(p)
         if case .addTime(let d) = parsed?.kind {
-            timer.addTime(negative ? -d : d)
+            return negative ? -d : d
         } else if case .removeTime(let d) = parsed?.kind {
-            timer.addTime(negative ? d : -d)
+            return negative ? d : -d
+        } else if case .setDuration(let d) = parsed?.kind, d > 0 {
+            return negative ? -d : d
         } else if let mins = Int(p.trimmingCharacters(in: .letters).trimmingCharacters(in: .whitespaces)),
                   mins > 0 {
-            timer.addTime(Double(negative ? -mins : mins) * 60)
+            return Double(negative ? -mins : mins) * 60
         }
-        publishSnapshot()
+        return nil
     }
 
     private func cliSetDuration(_ p: String?) {
@@ -427,9 +513,11 @@ public final class SharinganCoordinator: ObservableObject {
             remainingSeconds: timer.remainingSeconds,
             totalSeconds: timer.totalSeconds,
             isRunning: timer.isRunning,
-            cyclesCompletedToday: timer.stats.completedTodayCount(),
-            streak: timer.stats.streak.currentStreak,
-            updatedAt: Date()
+            cyclesCompletedToday: timer.combinedStats.completedTodayCount(),
+            streak: timer.combinedStats.streak.currentStreak,
+            updatedAt: Date(),
+            isCountUp: timer.isCountUpMode,
+            elapsedSeconds: timer.elapsedSeconds
         )
         lastSnapshotRef = (timer.remainingSeconds, Date())
         CLIBridge.writeSnapshot(snap)
@@ -458,7 +546,15 @@ public final class SharinganCoordinator: ObservableObject {
                 else { return }
                 // Which Mac ran this session, so analytics can slice per machine.
                 record.deviceName = Host.current().localizedName
+                // Always drain, so a break/abandoned session can't leak stats
+                // into the next focus session.
+                let guardRan = self?.focusAttention.wasEngagedThisSession ?? false
+                let away = self?.focusAttention.takeSessionStats()
                 if record.phase == .focus {
+                    if guardRan, let away {
+                        record.attentionAwayEvents = away.events
+                        record.attentionAwaySeconds = away.seconds
+                    }
                     if let taskID = TaskStore.shared.activeTaskID {
                         record.taskID = taskID
                         record.subtaskID = TaskStore.shared.activeSubtaskID
@@ -517,6 +613,7 @@ public final class SharinganCoordinator: ObservableObject {
                 // a focus session releases them, resuming re-blocks.
                 // Release the focus lock before a break overlay presents.
                 self.refreshFocusLock()
+                self.refreshFocusAttention()
                 self.refreshAppBlocker()
                 self.reconcileBreakSideEffects()
                 self.focusLock.recheck()
@@ -544,6 +641,7 @@ public final class SharinganCoordinator: ObservableObject {
             .sink { [weak self] id in
                 if id != nil { self?.needsTaskPick = false }
                 self?.refreshFocusLock()
+                self?.refreshFocusAttention()
                 self?.refreshAppBlocker()
             }
             .store(in: &cancellables)
@@ -556,6 +654,9 @@ public final class SharinganCoordinator: ObservableObject {
             .sink { [weak self] _ in
                 guard let self else { return }
                 self.refreshFocusLock()
+                if (self.taskStore.activeTask?.attentionGuard == true) != self.lastTaskGuard {
+                    self.refreshFocusAttention()
+                }
                 if self.currentExemptions() != appBlocker.exemptBundleIDs {
                     self.refreshAppBlocker()
                 }
@@ -567,6 +668,7 @@ public final class SharinganCoordinator: ObservableObject {
             .sink { [weak self] _ in
                 self?.publishSnapshot()
                 self?.refreshFocusLock()
+                self?.refreshFocusAttention()
                 self?.refreshAppBlocker()
                 // The overlay follows break STATE, not just the applyRemoteTimer
                 // edge: a skip/complete jumps focus↔break with no
@@ -613,6 +715,11 @@ public final class SharinganCoordinator: ObservableObject {
         if old.globalShortcutsEnabled != new.globalShortcutsEnabled
             || old.shortcutBindings != new.shortcutBindings { installShortcuts() }
         if old.cameraEyeTrackingEnabled != new.cameraEyeTrackingEnabled { syncCamera() }
+        if old.focusAttentionEnabled != new.focusAttentionEnabled
+            || old.focusAttentionSensitivity != new.focusAttentionSensitivity
+            || old.focusAttentionGrace != new.focusAttentionGrace
+            || old.focusAttentionSound != new.focusAttentionSound
+            || old.attentionCalibration != new.attentionCalibration { refreshFocusAttention() }
         if old.showTodayPanel != new.showTodayPanel { syncTodayPanel() }
         if old.dockWidgetEnabled != new.dockWidgetEnabled
             || old.dockWidgetSize != new.dockWidgetSize
@@ -643,6 +750,7 @@ public final class SharinganCoordinator: ObservableObject {
         syncAlarm()
         installShortcuts()
         syncCamera()
+        refreshFocusAttention()
         syncTodayPanel()
         syncFloatingWidget()
         refreshAppBlocker()
@@ -719,6 +827,42 @@ public final class SharinganCoordinator: ObservableObject {
             focusLock.engage(lock)
         } else {
             focusLock.release()
+        }
+    }
+
+    /// Engage the attention guard while a focus session runs (or while the
+    /// guard itself holds the timer paused — otherwise its own pause would
+    /// release tracking and the timer could never resume), else release it.
+    /// Sinks read the FINAL timer state (`.receive(on: main)`): a stop (phase →
+    /// .focus, not running) or a skip (→ break) therefore releases, a guard
+    /// pause does not.
+    /// Last active-task guard flag seen by `refreshFocusAttention`, so the
+    /// `$tasks` sink only re-evaluates when that flag actually flips.
+    private var lastTaskGuard = false
+
+    func refreshFocusAttention() {
+        let s = timer.settings
+        let running = timer.isRunning && timer.phase == .focus
+        let guardPaused = focusAttention.pausedByGuard
+            && timer.phase == .paused && timer.effectivePhase == .focus
+        let guardWanted = s.focusAttentionEnabled || taskStore.activeTask?.attentionGuard == true
+        lastTaskGuard = taskStore.activeTask?.attentionGuard == true
+        if guardWanted && (running || guardPaused) {
+            // Running again while the guard thinks it paused = manual resume.
+            if timer.isRunning && focusAttention.pausedByGuard { focusAttention.userResumed() }
+            focusAttention.soundEnabled = s.focusAttentionSound
+            focusAttention.engage(policy: AttentionPolicy(
+                grace: s.focusAttentionGrace,
+                sensitivity: s.focusAttentionSensitivity,
+                calibration: s.attentionCalibration,
+                // The guard samples at 1 Hz (EyeTracker.focusFrameInterval).
+                smoothingWindow: 3))
+        } else {
+            // Switching the guard off while it holds the timer must not strand
+            // the session paused; stop/skip leave the timer alone.
+            let strandedByOff = !guardWanted && guardPaused
+            focusAttention.release()
+            if strandedByOff { focusAttention.resumeTimer() }
         }
     }
 
@@ -910,10 +1054,10 @@ public final class SharinganCoordinator: ObservableObject {
         BreakAmbienceService.shared.stop()
         restoreBrightness()
         refreshAppBlocker()
-        // Belt-and-suspenders: BreakView.onDisappear stops the camera, but make
-        // sure it's released even if the break was dismissed some other way.
-        EyeTracker.shared.stop()
-        CameraService.shared.stop()
+        // Belt-and-suspenders: the break window releases its camera lease, but
+        // make sure it's dropped even if the break was dismissed some other way.
+        // Only the break lease — focus attention may still own the camera.
+        EyeTracker.shared.release(.breakExercise)
         ReminderService.shared.resumeForFocus()
     }
 

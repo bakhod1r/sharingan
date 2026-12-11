@@ -295,6 +295,12 @@ public struct TaskItem: Identifiable, Codable, Equatable, Sendable {
     public var allowedApps: [BlockedApp] = []
     /// Normalized hosts allowed in a browser during a focus session (empty = no site rules).
     public var allowedSites: [String] = []
+    /// Guard this task's focus sessions with the attention guard (camera), even
+    /// when the global "Always guard" setting is off. Local + synced.
+    public var attentionGuard: Bool = false
+    /// Habit configuration (nil = ordinary task). Local only: not in the sync
+    /// payload, and a remote merge preserves the local value.
+    public var habit: TaskHabit?
     /// When the task was moved to Trash (nil = live). A trashed task stays in
     /// the store so it can be restored, but every normal query filters it out.
     public var trashedAt: Date?
@@ -339,7 +345,9 @@ public struct TaskItem: Identifiable, Codable, Equatable, Sendable {
                 originDevice: String = DeviceIdentity.name,
                 number: Int = 0,
                 allowedApps: [BlockedApp] = [],
-                allowedSites: [String] = []) {
+                allowedSites: [String] = [],
+                attentionGuard: Bool = false,
+                habit: TaskHabit? = nil) {
         self.id = id
         self.title = title
         self.category = category
@@ -369,6 +377,8 @@ public struct TaskItem: Identifiable, Codable, Equatable, Sendable {
         self.number = number
         self.allowedApps = allowedApps
         self.allowedSites = allowedSites
+        self.attentionGuard = attentionGuard
+        self.habit = habit
     }
 
     // Defensive decoding: several fields (category, tags, pomodorosDone) were
@@ -404,6 +414,8 @@ public struct TaskItem: Identifiable, Codable, Equatable, Sendable {
         boardColumnID = try c.decodeIfPresent(String.self, forKey: .boardColumnID)
         allowedApps = try c.decodeIfPresent([BlockedApp].self, forKey: .allowedApps) ?? []
         allowedSites = try c.decodeIfPresent([String].self, forKey: .allowedSites) ?? []
+        attentionGuard = try c.decodeIfPresent(Bool.self, forKey: .attentionGuard) ?? false
+        habit = try? c.decodeIfPresent(TaskHabit.self, forKey: .habit)
         trashedAt = try c.decodeIfPresent(Date.self, forKey: .trashedAt)
         // Older records predate origin tracking — attribute them to this Mac.
         originDevice = try c.decodeIfPresent(String.self, forKey: .originDevice) ?? DeviceIdentity.name

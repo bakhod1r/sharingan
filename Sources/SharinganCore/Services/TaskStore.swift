@@ -213,6 +213,8 @@ public final class TaskStore: ObservableObject {
     /// Per-day focus attribution rows (see FocusLogEntry). Grows at credit
     /// time only; task deletion leaves history untouched.
     @Published public private(set) var focusLog: [FocusLogEntry] = []
+    /// Manual habit ticks (local only; see `HabitCheck`).
+    @Published public private(set) var habitChecks: [HabitCheck] = []
 
     private let database: TaskDatabase?
 
@@ -270,6 +272,7 @@ public final class TaskStore: ObservableObject {
         loadProjects()
         loadTags()
         loadFocusLog()
+        habitChecks = database?.loadHabitChecks() ?? []
         migrateLegacyJSONIfNeeded(dbDir: dbURL.deletingLastPathComponent())
     }
 
@@ -370,7 +373,7 @@ public final class TaskStore: ObservableObject {
     /// neutral default.
     public var allProjects: [TaskCategory] {
         var result = customProjects
-        for name in tasks.compactMap(\.project) where !result.contains(where: { $0.name == name }) {
+        for name in tasks.filter({ $0.trashedAt == nil }).compactMap(\.project) where !result.contains(where: { $0.name == name }) {
             result.append(.init(name: name, colorHex: "#9AA3AF", icon: TaskCategory.defaultProjectIcon))
         }
         return result.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -514,14 +517,68 @@ public final class TaskStore: ObservableObject {
 
     /// Deletes every completed task (the Done view's "Clear" action).
     public func clearCompleted() {
-        for id in tasks.filter(\.isDone).map(\.id) {
+        // Trashed done tasks stay: the Trash owns them (restore must keep working).
+        let doneIDs = tasks.filter { $0.isDone && $0.trashedAt == nil }.map(\.id)
+        for id in doneIDs {
             cancelDueNotifications(for: id)
             if activeTaskID == id { activeTaskID = nil; activeSubtaskID = nil }
         }
-        let doneIDs = tasks.filter(\.isDone).map(\.id)
-        tasks.removeAll(where: \.isDone)
+        tasks.removeAll { $0.isDone && $0.trashedAt == nil }
         database?.deleteTasks(doneIDs)
         persist()
+    }
+
+    // MARK: - Habits
+
+    /// Live (non-trashed) tasks with Habit switched on.
+    public var habitTasks: [TaskItem] {
+        tasks.filter { $0.habit != nil && $0.trashedAt == nil }
+    }
+
+    /// Switches Habit on/off for a task. Local only: no `modifiedAt` stamp, no sync.
+    public func setHabit(_ habit: TaskHabit?, for taskID: UUID) {
+        guard let i = tasks.firstIndex(where: { $0.id == taskID }) else { return }
+        tasks[i].habit = habit
+        persist()
+    }
+
+    /// Ticks / unticks a habit day. No-op unless the habit allows a manual
+    /// check (manual / both); existing rows survive a mode change but only
+    /// count while the mode allows them.
+    public func toggleHabitCheck(taskID: UUID, day: Date, calendar: Calendar = .current) {
+        guard tasks.first(where: { $0.id == taskID })?.habit?.mode.allowsManualCheck == true else { return }
+        let d = calendar.startOfDay(for: day)
+        let check = HabitCheck(day: d, taskID: taskID)
+        if let i = habitChecks.firstIndex(of: check) {
+            habitChecks.remove(at: i)
+            database?.setHabitCheck(day: d, taskID: taskID, checked: false)
+        } else {
+            habitChecks.append(check)
+            database?.setHabitCheck(day: d, taskID: taskID, checked: true)
+        }
+    }
+
+    public func habitInputs() -> [HabitInput] {
+        habitTasks.compactMap { t in t.habit.map { HabitInput(taskID: t.id, title: t.title, habit: $0) } }
+    }
+
+    public func habitReport(days: Int, today: Date = Date(), calendar: Calendar = .current) -> HabitReport {
+        HabitReport.make(habits: habitInputs(), focusLog: focusLog, checks: habitChecks,
+                         days: days, today: today, calendar: calendar)
+    }
+
+    /// Habits still to do today (sidebar badge).
+    public func pendingHabitCount(today: Date = Date(), calendar: Calendar = .current) -> Int {
+        habitInputs().filter {
+            HabitEngine.isPendingToday(habit: $0.habit, taskID: $0.taskID, focusLog: focusLog,
+                                       checks: habitChecks, today: today, calendar: calendar)
+        }.count
+    }
+
+    /// Habits due or done today for compact strips (menu bar popover).
+    public func todayHabitItems(today: Date = Date(), calendar: Calendar = .current) -> [HabitTodayItem] {
+        HabitEngine.todayItems(habits: habitInputs(), focusLog: focusLog, checks: habitChecks,
+                               today: today, calendar: calendar)
     }
 
     // MARK: - Mutations
@@ -590,7 +647,7 @@ public final class TaskStore: ObservableObject {
     /// Completed tasks don't block a title from coming back.
     public func partitionByDuplicateTitle(_ incoming: [TaskItem])
         -> (fresh: [TaskItem], duplicates: [TaskItem]) {
-        var seen = Set(tasks.filter { !$0.isDone }
+        var seen = Set(tasks.filter { !$0.isDone && $0.trashedAt == nil }
             .map { Self.normalizedTitle($0.title) })
         var fresh: [TaskItem] = []
         var duplicates: [TaskItem] = []
@@ -643,6 +700,9 @@ public final class TaskStore: ObservableObject {
         copy.pomodorosDone = 0
         copy.completedAt = nil
         copy.createdAt = Date()
+        if let done = BoardColumnStore.shared.doneColumnID, copy.boardColumnID == done {
+            copy.boardColumnID = nil   // an open copy must not sit in the Done column
+        }
         copy.number = 0        // a copy is a new task — persist() assigns it the next code, not the original's
         for k in copy.subtasks.indices {
             copy.subtasks[k].id = UUID()
@@ -666,7 +726,7 @@ public final class TaskStore: ObservableObject {
     public func move(_ id: UUID, up: Bool) {
         guard let task = tasks.first(where: { $0.id == id }) else { return }
         let siblings = tasks
-            .filter { $0.category == task.category && !$0.isDone }
+            .filter { $0.category == task.category && !$0.isDone && $0.trashedAt == nil }
             .sorted(by: Self.inListOrder)
         guard let idx = siblings.firstIndex(where: { $0.id == id }) else { return }
         let swapIdx = up ? idx - 1 : idx + 1
@@ -683,7 +743,7 @@ public final class TaskStore: ObservableObject {
     /// Applies a drag reorder (`onMove`) within one category's open tasks.
     public func reorder(category: String, from source: IndexSet, to destination: Int) {
         var items = tasks
-            .filter { $0.category == category && !$0.isDone }
+            .filter { $0.category == category && !$0.isDone && $0.trashedAt == nil }
             .sorted(by: Self.inListOrder)
         items.move(fromOffsets: source, toOffset: destination)
         // Reassign a compact, contiguous order block for this category.
@@ -702,9 +762,10 @@ public final class TaskStore: ObservableObject {
         guard id != targetID,
               let moving = tasks.first(where: { $0.id == id }),
               let target = tasks.first(where: { $0.id == targetID }),
-              moving.category == target.category, !moving.isDone, !target.isDone else { return }
+              moving.category == target.category, !moving.isDone, !target.isDone,
+              moving.trashedAt == nil, target.trashedAt == nil else { return }
         var items = tasks
-            .filter { $0.category == moving.category && !$0.isDone }
+            .filter { $0.category == moving.category && !$0.isDone && $0.trashedAt == nil }
             .sorted(by: Self.inListOrder)
         guard let from = items.firstIndex(where: { $0.id == id }) else { return }
         items.remove(at: from)
@@ -809,13 +870,18 @@ public final class TaskStore: ObservableObject {
         // A new task, so a new issue number: copying the parent's would put two
         // live tasks behind the same "T-42" everywhere a task is named.
         next.number = 0                      // 0 = unnumbered; persist() backfills
+        next.habit = nil                     // the habit stays on the original
         next.isDone = false
         next.completedAt = nil
         next.pomodorosDone = 0
         next.createdAt = Date()
         next.plannedDate = nil
         next.sortOrder = (tasks.map(\.sortOrder).max() ?? 0) + 1
+        if let done = BoardColumnStore.shared.doneColumnID, next.boardColumnID == done {
+            next.boardColumnID = nil   // an open copy must not sit in the Done column
+        }
         for k in next.subtasks.indices {
+            next.subtasks[k].id = UUID()   // eav_entities.uuid is UNIQUE: sharing ids steals the original's rows
             next.subtasks[k].isDone = false
             next.subtasks[k].pomodorosDone = 0   // keep estimates, reset progress
         }
@@ -835,17 +901,19 @@ public final class TaskStore: ObservableObject {
     // MARK: - Snooze / overdue
 
     /// Moves a task's due date to `newDay`'s day while keeping the original due
-    /// time-of-day (09:00 when the task had no due date). A set `plannedDate`
+    /// time-of-day (date-only, 00:00, when the task had no due date or a date-only one). A set `plannedDate`
     /// follows to the same day; a nil one stays nil. No-op on done tasks — they
     /// have nothing left to remind about. Reschedules notifications and persists.
     public func snooze(_ id: UUID, to newDay: Date) {
         guard let i = tasks.firstIndex(where: { $0.id == id }), !tasks[i].isDone else { return }
         let cal = Calendar.current
         let day = cal.startOfDay(for: newDay)
-        var hour = 9, minute = 0
+        // No due date, or a date-only one (00:00), stays date-only (00:00) so
+        // DueDate.isDateOnly keeps holding; a real time-of-day is kept.
+        var hour = 0, minute = 0
         if let due = tasks[i].dueDate {
             let time = cal.dateComponents([.hour, .minute], from: due)
-            hour = time.hour ?? 9
+            hour = time.hour ?? 0
             minute = time.minute ?? 0
         }
         tasks[i].dueDate = cal.date(bySettingHour: hour, minute: minute, second: 0, of: day) ?? day
@@ -981,7 +1049,7 @@ public final class TaskStore: ObservableObject {
 
     /// Distinct project names currently in use, sorted.
     public var projects: [String] {
-        Array(Set(tasks.compactMap(\.project))).sorted()
+        Array(Set(tasks.filter { $0.trashedAt == nil }.compactMap(\.project))).sorted()
     }
 
     /// Removes a tag from every task — the sidebar's "delete label". Tags have
@@ -1002,7 +1070,7 @@ public final class TaskStore: ObservableObject {
     /// instead — never duplicated.
     public var allTags: [String] {
         var freq: [String: Int] = [:]
-        for t in tasks { for tag in t.tags { freq[tag, default: 0] += 1 } }
+        for t in tasks where t.trashedAt == nil { for tag in t.tags { freq[tag, default: 0] += 1 } }
         let used = freq.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
             .map(\.key)
         let usedLower = Set(used.map { $0.lowercased() })
@@ -1417,10 +1485,12 @@ public final class TaskStore: ObservableObject {
     public func mergeRemote(tasks remoteTasks: [TaskItem] = [],
                             categories remoteCategories: [TaskCategory] = [],
                             tags remoteTags: [String] = [],
+                            projects remoteProjects: [TaskCategory] = [],
                             focusEntries remoteFocus: [FocusLogEntry] = [],
                             deletedTaskIDs: [UUID] = [],
                             deletedCategoryNames: [String] = [],
                             deletedTagNames: [String] = [],
+                            deletedProjectNames: [String] = [],
                             deletedFocusRecordNames: [String] = []) {
         isApplyingRemoteMerge = true
         defer { isApplyingRemoteMerge = false }
@@ -1469,6 +1539,15 @@ public final class TaskStore: ObservableObject {
         }
         customCategories.removeAll { deletedCategoryNames.contains($0.name) }
 
+        for remote in remoteProjects {
+            if let i = customProjects.firstIndex(where: { $0.name == remote.name }) {
+                customProjects[i] = remote
+            } else {
+                customProjects.append(remote)
+            }
+        }
+        customProjects.removeAll { deletedProjectNames.contains($0.name) }
+
         for tag in remoteTags where !customTags.contains(where: {
             $0.caseInsensitiveCompare(tag) == .orderedSame
         }) {
@@ -1494,6 +1573,7 @@ public final class TaskStore: ObservableObject {
             tasks.map { ($0.id, $0.contentHash) })
         persist()
         persistCategories()
+        persistProjects()
         persistTags()
         persistFocusLog()
     }
@@ -1585,7 +1665,7 @@ public final class TaskStore: ObservableObject {
     /// `dueDate` or completion state must route through here (deletes cancel).
     private func syncDueNotifications(for task: TaskItem) {
         cancelDueNotifications(for: task.id)
-        guard let due = task.dueDate, !task.isDone, due > Date() else { return }
+        guard let due = task.dueDate, !task.isDone, task.trashedAt == nil, due > Date() else { return }
         NotificationService.shared.schedule(
             title: "Task due",
             body: task.title,

@@ -202,6 +202,20 @@ public struct PomodoroSettings: Codable, Equatable, Sendable {
     /// Break ekranida naqshning uzluksiz aylanishi: bir to'la aylanish
     /// davomiyligi soniyada (0 = aylanmaydi).
     public var breakPatternSpinSeconds: Double = 8
+    /// Break ekranidagi ko'z shakli (faqat break ekrani; wallpaper va ikonkalar Sharingan).
+    public var breakEyeShape: BreakEyeShape = .sharingan
+    /// "Looking-for" ko'zi ichidagi iris: Sharingan yoki videodagi original.
+    public var breakIrisStyle: BreakIrisStyle = .sharingan
+    /// Face/ko'z tanlovi: Fixed (yuqoridagi qiymatlar) yoki Random (pool'dan).
+    public var breakFaceEyeMode: BreakFaceEyeMode = .fixed
+    /// Random rejimda yuzlar pool'i.
+    public var breakRandomFaces: [BreakEyeShape] = BreakEyeShape.allCases
+    /// Random rejimda ko'zlar pool'i (Original yoki Sharingan uslubi).
+    public var breakRandomEyes: [BreakEyeChoice] = [.original, .sharingan(.classic), .sharingan(.mangekyou), .sharingan(.rinnegan)]
+    /// Random qachon qayta tanlanadi.
+    public var breakRandomChange: BreakRandomChange = .eachBreak
+    /// Ikkala ko'z bir xilmi yoki alohida.
+    public var breakRandomPairing: BreakRandomPairing = .same
     /// MoveEyes ko'zlarini ish stoli orqa foni (jonli wallpaper) sifatida ko'rsatish.
     public var eyesWallpaperEnabled: Bool = false
     /// Wallpaper rejimida Sharingan qachon aylanadi.
@@ -243,10 +257,27 @@ public struct PomodoroSettings: Codable, Equatable, Sendable {
     /// fall back to each shortcut's default combo.
     public var shortcutBindings: [String: ShortcutBinding] = [:]
     public var cameraEyeTrackingEnabled: Bool = false
+    /// Focus attention guard: while a focus session runs, the camera watches
+    /// head pose + gaze; looking away past `focusAttentionGrace` tints the
+    /// screen red and pauses the timer until the user looks back.
+    /// "Always guard": guard every focus session. Off = only tasks with
+    /// `attentionGuard` on. (JSON key kept for backward compatibility.)
+    public var focusAttentionEnabled: Bool = false
+    public var focusAttentionSensitivity: AttentionSensitivity = .medium
+    /// Seconds of continuous looking away before the alert (1/2/4/8 in the UI).
+    public var focusAttentionGrace: Double = 2
+    public var focusAttentionSound: Bool = false
+    /// The user's measured "looking at the screen" envelope. Per-Mac (camera
+    /// position) — SettingsSync keeps the local value when applying a remote blob.
+    public var attentionCalibration: AttentionCalibration? = nil
     /// Kamera harakatni tasdiqlamaguncha mashq keyingi qadamga o'tmaydi
     /// (grace-period avto-o'tish o'chadi). Faqat kamera kuzatuvi yoqilgan va
     /// ruxsat berilgan bo'lsa kuchga kiradi.
     public var strictExerciseValidation: Bool = true
+    /// Forced break: the break doesn't end until the eye exercises are done and
+    /// wrong moves are redone. Effective only with camera tracking on AND the
+    /// camera authorized; implies strict validation.
+    public var forcedBreakEnabled: Bool = false
     public var alarmSound: String = AlarmSoundService.Sound.glass.rawValue
     public var alarmSoundEnabled: Bool = true
     public var ttsSettings: TTSAnnouncementsSettings = .init()
@@ -430,6 +461,19 @@ public struct PomodoroSettings: Codable, Equatable, Sendable {
         breakPatternTransition = try c.decodeIfPresent(PatternTransitionSpeed.self, forKey: .breakPatternTransition) ?? d.breakPatternTransition
         breakPatternMixed = try c.decodeIfPresent(Bool.self, forKey: .breakPatternMixed) ?? d.breakPatternMixed
         breakPatternSpinSeconds = try c.decodeIfPresent(Double.self, forKey: .breakPatternSpinSeconds) ?? d.breakPatternSpinSeconds
+        // Unknown raw values (written by a newer build) fall back to the default.
+        breakEyeShape = ((try? c.decodeIfPresent(BreakEyeShape.self, forKey: .breakEyeShape)) ?? nil) ?? d.breakEyeShape
+        breakIrisStyle = ((try? c.decodeIfPresent(BreakIrisStyle.self, forKey: .breakIrisStyle)) ?? nil) ?? d.breakIrisStyle
+        breakFaceEyeMode = ((try? c.decodeIfPresent(BreakFaceEyeMode.self, forKey: .breakFaceEyeMode)) ?? nil) ?? d.breakFaceEyeMode
+        // Pools drop entries this build does not know (written by a newer one).
+        if let raw = (try? c.decodeIfPresent([String].self, forKey: .breakRandomFaces)) ?? nil {
+            breakRandomFaces = raw.compactMap { BreakEyeShape(rawValue: $0) }
+        } else { breakRandomFaces = d.breakRandomFaces }
+        if let raw = (try? c.decodeIfPresent([String].self, forKey: .breakRandomEyes)) ?? nil {
+            breakRandomEyes = raw.compactMap { BreakEyeChoice(token: $0) }
+        } else { breakRandomEyes = d.breakRandomEyes }
+        breakRandomChange = ((try? c.decodeIfPresent(BreakRandomChange.self, forKey: .breakRandomChange)) ?? nil) ?? d.breakRandomChange
+        breakRandomPairing = ((try? c.decodeIfPresent(BreakRandomPairing.self, forKey: .breakRandomPairing)) ?? nil) ?? d.breakRandomPairing
         eyesWallpaperEnabled = try c.decodeIfPresent(Bool.self, forKey: .eyesWallpaperEnabled) ?? d.eyesWallpaperEnabled
         wallpaperSpinTrigger = try c.decodeIfPresent(WallpaperSpinTrigger.self, forKey: .wallpaperSpinTrigger) ?? d.wallpaperSpinTrigger
         wallpaperSpinDuration = try c.decodeIfPresent(Double.self, forKey: .wallpaperSpinDuration) ?? d.wallpaperSpinDuration
@@ -458,7 +502,13 @@ public struct PomodoroSettings: Codable, Equatable, Sendable {
         globalShortcutsEnabled = try c.decodeIfPresent(Bool.self, forKey: .globalShortcutsEnabled) ?? d.globalShortcutsEnabled
         shortcutBindings = try c.decodeIfPresent([String: ShortcutBinding].self, forKey: .shortcutBindings) ?? d.shortcutBindings
         cameraEyeTrackingEnabled = try c.decodeIfPresent(Bool.self, forKey: .cameraEyeTrackingEnabled) ?? d.cameraEyeTrackingEnabled
+        focusAttentionEnabled = try c.decodeIfPresent(Bool.self, forKey: .focusAttentionEnabled) ?? d.focusAttentionEnabled
+        focusAttentionSensitivity = ((try? c.decodeIfPresent(AttentionSensitivity.self, forKey: .focusAttentionSensitivity)) ?? nil) ?? d.focusAttentionSensitivity
+        focusAttentionGrace = try c.decodeIfPresent(Double.self, forKey: .focusAttentionGrace) ?? d.focusAttentionGrace
+        focusAttentionSound = try c.decodeIfPresent(Bool.self, forKey: .focusAttentionSound) ?? d.focusAttentionSound
+        attentionCalibration = try? c.decodeIfPresent(AttentionCalibration.self, forKey: .attentionCalibration)
         strictExerciseValidation = try c.decodeIfPresent(Bool.self, forKey: .strictExerciseValidation) ?? d.strictExerciseValidation
+        forcedBreakEnabled = try c.decodeIfPresent(Bool.self, forKey: .forcedBreakEnabled) ?? d.forcedBreakEnabled
         alarmSound = try c.decodeIfPresent(String.self, forKey: .alarmSound) ?? d.alarmSound
         alarmSoundEnabled = try c.decodeIfPresent(Bool.self, forKey: .alarmSoundEnabled) ?? d.alarmSoundEnabled
         ttsSettings = try c.decodeIfPresent(TTSAnnouncementsSettings.self, forKey: .ttsSettings) ?? d.ttsSettings

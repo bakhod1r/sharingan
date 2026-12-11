@@ -6,6 +6,161 @@
     <description>Sharingan updates</description>
     <language>en</language>
     <item>
+      <title>Sharingan 1.17.1</title>
+      <pubDate>Fri, 27 Nov 2026 06:25:58 +0000</pubDate>
+      <sparkle:version>552</sparkle:version>
+      <sparkle:shortVersionString>1.17.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[
+
+### Changed
+- **Habits: Pomodoro, Manual check, or both.** In the task editor the two are
+  independent chips. With both on, a day is done when the pomodoro target is
+  reached *or* you check it. Existing pomodoro habits keep accepting checks.
+- **Habit colours follow your theme accent** instead of fixed red; the
+  Sharingan eye itself stays red.
+- **A habit done today shows the 3-tomoe Sharingan** in its ring.
+- **Menu bar Habits tab:** a ▶ button for pomodoro habits and a green
+  Check / Done button; done habits turn green.
+
+### Fixed
+- "Track as a habit" was shown twice in the task editor.
+
+      ]]></description>
+      <enclosure url="https://github.com/bakhod1r/sharingan/releases/download/v1.17.1/Sharingan.dmg" length="20450205" type="application/octet-stream" sparkle:edSignature="S9CDw3meCqvzERS7uESV5xDcggT7a0F/L7JHB8eu2FIOT2UstQaJDhAmDFMSRwBKXZTwn/T1VpPefy0MCtsqCQ=="/>
+    </item>
+    <item>
+      <title>Sharingan 1.17.0</title>
+      <pubDate>Fri, 27 Nov 2026 06:10:28 +0000</pubDate>
+      <sparkle:version>549</sparkle:version>
+      <sparkle:shortVersionString>1.17.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[
+
+### Fixed
+- **iCloud sync now uses the Production CloudKit database.** Release builds
+  were talking to the Development (Sandbox) environment, which Apple can reset
+  and which isn't meant for shipped apps. On first launch of this version each
+  Mac resets its local sync bookkeeping once and re-uploads its data to
+  Production — nothing local is deleted. Update all your Macs together so they
+  see each other again.
+
+### Changed
+- **Every Settings control is now liquid glass.** Dropdowns (including the
+  iCloud retry interval), sliders and the remaining bordered buttons match the
+  glass switches and segmented pickers instead of rendering as plain system
+  controls.
+
+      ]]></description>
+      <enclosure url="https://github.com/bakhod1r/sharingan/releases/download/v1.17.0/Sharingan.dmg" length="20390159" type="application/octet-stream" sparkle:edSignature="ZGnmXWMcyAj5x39AkPW2zj6M1/nv59Onu92yHjLt/4l3zVv93dCurYAhU0clXGdlUQVqmHW3I4Y/+/uoX5CHAw=="/>
+    </item>
+    <item>
+      <title>Sharingan 1.16.1</title>
+      <pubDate>Thu, 26 Nov 2026 18:46:32 +0000</pubDate>
+      <sparkle:version>547</sparkle:version>
+      <sparkle:shortVersionString>1.16.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[
+
+### Changed
+- **Pomodoro habits can be checked by hand too.** A day counts as done when
+  its pomodoro target is reached *or* it is checked manually — tap the ring in
+  the menu bar Habits tab or in the Habits section.
+- **A done habit shows its Sharingan eye** inside the ring instead of a
+  checkmark, matching the habit's streak stage.
+
+      ]]></description>
+      <enclosure url="https://github.com/bakhod1r/sharingan/releases/download/v1.16.1/Sharingan.dmg" length="20457692" type="application/octet-stream" sparkle:edSignature="bm8qupvV48P7qu3ODD9POCb1giVj5pN3qn3170VNLVP0hHyrSTaMZYx9S6ymqhAOTwrblDfuaUUfMCbCyCQSDA=="/>
+    </item>
+    <item>
+      <title>Sharingan 1.16.0</title>
+      <pubDate>Thu, 26 Nov 2026 12:36:02 +0000</pubDate>
+      <sparkle:version>545</sparkle:version>
+      <sparkle:shortVersionString>1.16.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[
+
+### Added
+- **Habits in the menu bar.** The menu bar popover has a new *Habits* tab:
+  today's habits with their progress ring, streak and pomodoro count — check a
+  manual habit or start a focus session on a pomodoro one without opening the
+  main window. Habits not due today are listed below, dimmed.
+
+      ]]></description>
+      <enclosure url="https://github.com/bakhod1r/sharingan/releases/download/v1.16.0/Sharingan.dmg" length="20455881" type="application/octet-stream" sparkle:edSignature="Nqfy1/YI4OXi6ZBPbvtgTL3pAE4ual6vDX/Hfq2TzGtZ2Jqhc62SPG8DFnAS8iLP73PTcpT0jr+Hfs15qYvHAQ=="/>
+    </item>
+    <item>
+      <title>Sharingan 1.15.1</title>
+      <pubDate>Thu, 26 Nov 2026 08:36:42 +0000</pubDate>
+      <sparkle:version>543</sparkle:version>
+      <sparkle:shortVersionString>1.15.1</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[
+
+### Changed
+- **Break exercises no longer use the camera.** Eye-movement detection during
+  breaks wasn't reliable (left/right looks were missed), so it is turned off
+  for now: steps advance on the timer, the wrong-move warning and forced break
+  are paused. The focus attention guard is unaffected.
+
+      ]]></description>
+      <enclosure url="https://github.com/bakhod1r/sharingan/releases/download/v1.15.1/Sharingan.dmg" length="20399525" type="application/octet-stream" sparkle:edSignature="Ew1UoZ1HOEJHEaEg1RVPYtWX0GEOY3I3GEBi1a9pHtWtJq+Io2WGFeNoyw8fAKuNMQXW8ejr+Y10IOuOXrjxBQ=="/>
+    </item>
+    <item>
+      <title>Sharingan 1.15.0</title>
+      <pubDate>Thu, 26 Nov 2026 08:15:22 +0000</pubDate>
+      <sparkle:version>541</sparkle:version>
+      <sparkle:shortVersionString>1.15.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[
+
+### Added
+- **Habit tracker.** Any task can be tracked as a habit (every day, chosen
+  weekdays or N times a week), completed by reaching a daily pomodoro target
+  or by a manual check. Each habit has a Sharingan eye that awakens as its
+  streak grows (1–3 tomoe, Mangekyō, Eternal, Rinnegan). New *Habits* section
+  and Dashboard tab with streaks, charts and a 12-week heatmap.
+- **Attention guard (camera).** During a focus session, looking away longer
+  than the grace period turns the screens red and pauses the timer; looking
+  back resumes it. Typing and looking down at the keyboard don't trip it.
+  Turn it on for every session or per task.
+- **Wrong-move warning (camera).** When an exercise step is done wrong the
+  break screen shows a red edge, an arrow toward the target and a message.
+- **Forced break (opt-in, camera).** The break isn't over until the exercises
+  are done; a wrong move repeats the step. Hold Esc for 3 s to leave.
+- **Sync** now covers custom projects, the session log and per-Mac pomodoro
+  counts.
+
+### Changed
+- **Gaze exercise eyes follow every step on all three faces.** Up and down
+  move the iris to the edge of the eye (the upper lid lifts on an up look),
+  left and right slide it to the side. A new direction glides back through
+  the centre first; no jumps. Pattern changes crossfade instead of popping,
+  the eyes match the instruction from the first frame, and the iris keeps one
+  size everywhere.
+- Settings switches and segmented controls use the glass style.
+
+### Fixed
+- Camera features never started in signed builds (missing camera
+  entitlement).
+- Count Up mode shows elapsed time everywhere; many timer, task, sync and
+  board fixes from the 1.14 review.
+
+      ]]></description>
+      <enclosure url="https://github.com/bakhod1r/sharingan/releases/download/v1.15.0/Sharingan.dmg" length="20426879" type="application/octet-stream" sparkle:edSignature="4YpMSCtIfp1qf/AAyFQQpavAEeIeEs7Iu6uPaLYrsTdgFv4n5CQoGxBLvu09iTBdt6Gdgr5Q4Gz5RNv9Bp+8Cg=="/>
+    </item>
+    <item>
+      <title>Sharingan 1.14.0</title>
+      <pubDate>Wed, 25 Nov 2026 06:35:24 +0000</pubDate>
+      <sparkle:version>532</sparkle:version>
+      <sparkle:shortVersionString>1.14.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[
+
+      ]]></description>
+      <enclosure url="https://github.com/bakhod1r/sharingan/releases/download/v1.14.0/Sharingan.dmg" length="19370025" type="application/octet-stream" sparkle:edSignature="1lD+2JMjpGE3uGaNlxYrYkr/mkeB9QdNHBrc0L1e0Rln4XkdQ0xBwSEjdWmsXnJhC6Jxd3oITzKJVrM3T2P6Bw=="/>
+    </item>
+    <item>
       <title>Sharingan 1.13.0</title>
       <pubDate>Tue, 24 Nov 2026 09:42:14 +0000</pubDate>
       <sparkle:version>529</sparkle:version>

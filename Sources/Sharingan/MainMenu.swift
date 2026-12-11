@@ -86,7 +86,7 @@ extension AppDelegate {
     /// menu), ⌘1…⌘5 in sidebar order, plus Search Tasks.
     private func viewMenuItem() -> NSMenuItem {
         let menu = NSMenu(title: "View")
-        let sections: [AppSection] = [.timer, .tasks, .week, .dashboard]
+        let sections: [AppSection] = [.timer, .tasks, .week, .habits, .dashboard]
         for (i, section) in sections.enumerated() {
             let row = item(section.title, #selector(menuGoToSection(_:)), "\(i + 1)")
             row.tag = i
@@ -159,7 +159,7 @@ extension AppDelegate {
     }
 
     @MainActor @objc private func menuGoToSection(_ sender: NSMenuItem) {
-        let sections: [AppSection] = [.timer, .tasks, .week, .dashboard]
+        let sections: [AppSection] = [.timer, .tasks, .week, .habits, .dashboard]
         guard sections.indices.contains(sender.tag) else { return }
         MainWindowManager.shared.show()
         AppRouter.shared.section = sections[sender.tag]
@@ -173,7 +173,10 @@ extension AppDelegate {
 
     @MainActor @objc private func menuSyncNow() { syncEngine?.syncNow() }
 
-    @MainActor @objc private func menuToggleTimer() { timer?.toggle() }
+    @MainActor @objc private func menuToggleTimer() {
+        if let coord = AppServices.coordinator { coord.toggleRespectingTaskGuard() }
+        else { timer?.toggle() }
+    }
     @MainActor @objc private func menuSkipPhase() { timer?.skip() }
     @MainActor @objc private func menuAddFive() { timer?.addTime(5 * 60) }
     @MainActor @objc private func menuRemoveFive() { timer?.removeTime(5 * 60) }

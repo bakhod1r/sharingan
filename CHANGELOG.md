@@ -20,6 +20,118 @@ Format loosely follows [Keep a Changelog](https://keepachangelog.com/); versions
   reminder steps aside while you answer; if refused, that browser stays
   covered and the reminder explains how to allow it.
 
+## [1.17.1] - 2026-11-27
+
+### Changed
+- **Habits: Pomodoro, Manual check, or both.** In the task editor the two are
+  independent chips. With both on, a day is done when the pomodoro target is
+  reached *or* you check it. Existing pomodoro habits keep accepting checks.
+- **Habit colours follow your theme accent** instead of fixed red; the
+  Sharingan eye itself stays red.
+- **A habit done today shows the 3-tomoe Sharingan** in its ring.
+- **Menu bar Habits tab:** a ▶ button for pomodoro habits and a green
+  Check / Done button; done habits turn green.
+
+### Fixed
+- "Track as a habit" was shown twice in the task editor.
+
+## [1.17.0] - 2026-11-27
+
+### Fixed
+- **iCloud sync now uses the Production CloudKit database.** Release builds
+  were talking to the Development (Sandbox) environment, which Apple can reset
+  and which isn't meant for shipped apps. On first launch of this version each
+  Mac resets its local sync bookkeeping once and re-uploads its data to
+  Production — nothing local is deleted. Update all your Macs together so they
+  see each other again.
+
+### Changed
+- **Every Settings control is now liquid glass.** Dropdowns (including the
+  iCloud retry interval), sliders and the remaining bordered buttons match the
+  glass switches and segmented pickers instead of rendering as plain system
+  controls.
+
+## [1.16.1] - 2026-11-26
+
+### Changed
+- **Pomodoro habits can be checked by hand too.** A day counts as done when
+  its pomodoro target is reached *or* it is checked manually — tap the ring in
+  the menu bar Habits tab or in the Habits section.
+- **A done habit shows its Sharingan eye** inside the ring instead of a
+  checkmark, matching the habit's streak stage.
+
+## [1.16.0] - 2026-11-26
+
+### Added
+- **Habits in the menu bar.** The menu bar popover has a new *Habits* tab:
+  today's habits with their progress ring, streak and pomodoro count — check a
+  manual habit or start a focus session on a pomodoro one without opening the
+  main window. Habits not due today are listed below, dimmed.
+
+## [1.15.1] - 2026-11-26
+
+### Changed
+- **Break exercises no longer use the camera.** Eye-movement detection during
+  breaks wasn't reliable (left/right looks were missed), so it is turned off
+  for now: steps advance on the timer, the wrong-move warning and forced break
+  are paused. The focus attention guard is unaffected.
+
+## [1.15.0] - 2026-11-26
+
+### Added
+- **Habit tracker.** Any task can be tracked as a habit (every day, chosen
+  weekdays or N times a week), completed by reaching a daily pomodoro target
+  or by a manual check. Each habit has a Sharingan eye that awakens as its
+  streak grows (1–3 tomoe, Mangekyō, Eternal, Rinnegan). New *Habits* section
+  and Dashboard tab with streaks, charts and a 12-week heatmap.
+- **Attention guard (camera).** During a focus session, looking away longer
+  than the grace period turns the screens red and pauses the timer; looking
+  back resumes it. Typing and looking down at the keyboard don't trip it.
+  Turn it on for every session or per task.
+- **Wrong-move warning (camera).** When an exercise step is done wrong the
+  break screen shows a red edge, an arrow toward the target and a message.
+- **Forced break (opt-in, camera).** The break isn't over until the exercises
+  are done; a wrong move repeats the step. Hold Esc for 3 s to leave.
+- **Sync** now covers custom projects, the session log and per-Mac pomodoro
+  counts.
+
+### Changed
+- **Gaze exercise eyes follow every step on all three faces.** Up and down
+  move the iris to the edge of the eye (the upper lid lifts on an up look),
+  left and right slide it to the side. A new direction glides back through
+  the centre first; no jumps. Pattern changes crossfade instead of popping,
+  the eyes match the instruction from the first frame, and the iris keeps one
+  size everywhere.
+- Settings switches and segmented controls use the glass style.
+
+### Fixed
+- Camera features never started in signed builds (missing camera
+  entitlement).
+- Count Up mode shows elapsed time everywhere; many timer, task, sync and
+  board fixes from the 1.14 review.
+
+## [1.14.0] - 2026-11-25
+
+### Added
+- **Break faces.** Settings → Sharingan → *Face and eye* now offers three
+  faces for the break screen: the classic Sharingan eyes, *Looking-for*
+  (brows and a squint; the break opens with a short animation and ends with
+  a spark, fire and the eyes closing) and *Angry* (glowing eyes that fade in,
+  look around and fade out at the end of the break). During the exercises
+  the eyes follow every step, blink and close as before.
+- **Eye choice for every face.** Pick *Sharingan* (your chosen pattern,
+  spin and evolution) or *Original* (a black pupil with a highlight); every
+  face works with both. The Sharingan pattern is always shown whole, never
+  cut by the eyelid.
+- **Random mode.** Choose which faces and which eyes to mix, then let each
+  break draw a new combination, or change the eyes at every exercise step.
+  Left and right eyes can match or differ.
+  Wallpaper, menu bar and Dock icons keep the Sharingan eye.
+
+### Known limitations
+- With *Each step*, only the eyes change; the face stays for the whole
+  break so its opening and closing animations are not replayed.
+
 ## [1.13.0] - 2026-11-24
 
 ### Added

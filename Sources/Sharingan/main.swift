@@ -283,6 +283,52 @@ if let i = CommandLine.arguments.firstIndex(of: "--render-anim-previews"),
     exit(0)
 }
 
+// Headless crossfade check: `Sharingan --render-crossfade <png>` writes a strip of
+// 8 frames (classic -> mangekyou over the transition) through the SAME
+// PatternEvolution/StyleCrossfade math the break screen runs.
+if let i = CommandLine.arguments.firstIndex(of: "--render-crossfade"),
+   i + 1 < CommandLine.arguments.count {
+    let out = CommandLine.arguments[i + 1]
+    MainActor.assumeIsolated {
+        var xf = StyleCrossfade()
+        xf.change(oldLeft: .classic, oldRight: .classic, newLeft: .mangekyou, newRight: .mangekyou,
+                  at: 0, transition: .normal, reduceMotion: false)
+        let d = StyleCrossfade.duration(for: .normal)
+        let pe = PatternEvolution(transition: .normal, appearStart: -10, baseLeft: .mangekyou,
+                                  baseRight: .mangekyou, evolves: false, crossfade: xf)
+        struct Strip: View {
+            var pe: PatternEvolution
+            var d: Double
+            var body: some View {
+                HStack(spacing: 6) {
+                    ForEach(0..<8, id: \.self) { k in
+                        let t = d * Double(k) / 7
+                        let pf = pe.frame(at: t)
+                        ZStack {
+                            Color(red: 0.067, green: 0.075, blue: 0.078)
+                            MoveEyeView(gaze: .center, spin: t * 120, size: 90,
+                                        style: pf.left, openness: 1,
+                                        emergence: pf.emergence, tomoeStage: pf.tomoeStage,
+                                        previousStyle: pf.previousLeft, blend: pf.blend)
+                        }
+                        .frame(width: 200, height: 140)
+                    }
+                }
+                .padding(6)
+                .background(Color.gray)
+            }
+        }
+        let renderer = ImageRenderer(content: Strip(pe: pe, d: d))
+        renderer.scale = 1
+        if let cg = renderer.cgImage {
+            let rep = NSBitmapImageRep(cgImage: cg)
+            try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: out))
+            print("wrote \(out)")
+        }
+    }
+    exit(0)
+}
+
 // Headless preview of the full break screen (debug utility):
 // `Sharingan --render-break-preview <path> [styleRawValue]`.
 if let i = CommandLine.arguments.firstIndex(of: "--render-break-preview"),
@@ -304,6 +350,125 @@ if let i = CommandLine.arguments.firstIndex(of: "--render-break-preview"),
         let preview = BreakView(timer: timer, onTapSkip: {}, forceExit: true)
             .frame(width: 1440, height: 900)
         let renderer = ImageRenderer(content: preview)
+        renderer.scale = 1
+        if let cg = renderer.cgImage {
+            let rep = NSBitmapImageRep(cgImage: cg)
+            try? rep.representation(using: .png, properties: [:])?
+                .write(to: URL(fileURLWithPath: out))
+        }
+    }
+    exit(0)
+}
+
+// Headless preview of exercise gaze on every break face (debug utility):
+// `Sharingan --render-face-gaze-grid <path> [sharingan|original]`. One row per
+// gaze; columns: Sharingan (MoveEyes), Looking-for, Angry — exercise-phase poses
+// from the same choreography the break screen runs.
+if let i = CommandLine.arguments.firstIndex(of: "--render-face-gaze-grid"),
+   i + 1 < CommandLine.arguments.count {
+    let out = CommandLine.arguments[i + 1]
+    let iris: BreakIrisStyle = (i + 2 < CommandLine.arguments.count
+        && CommandLine.arguments[i + 2] == "original") ? .original : .sharingan
+    MainActor.assumeIsolated {
+        let gazes: [(String, GazeDirection)] = [
+            ("center", .center), ("up", .up), ("down", .down),
+            ("left", .left), ("right", .right),
+            ("up_left", .upLeft), ("down_right", .downRight),
+        ]
+        func input(_ d: String, _ g: GazeDirection) -> BreakFaceInput {
+            BreakFaceInput(elapsed: 30, remaining: 100, direction: d, gaze: g,
+                           phaseElapsed: 3, holdSeconds: 4, previousOpenness: 1,
+                           reduceMotion: true, iris: iris)
+        }
+        let h: CGFloat = 130
+        let grid = VStack(alignment: .leading, spacing: 10) {
+            ForEach(gazes, id: \.0) { name, gaze in
+                HStack(spacing: 24) {
+                    Text(name)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.8))
+                        .frame(width: 90, alignment: .trailing)
+                    HStack(spacing: 20) {
+                        MoveEyeView(gaze: gaze, size: 56, iris: iris)
+                        MoveEyeView(gaze: gaze, size: 56, mirrored: true, iris: iris)
+                    }
+                    .frame(width: 300, height: h)
+                    LookingForFaceCanvas(pose: LookingForBreakChoreography.pose(input(name, gaze)),
+                                         iris: iris,
+                                         left: LookingForIrisSpec(),
+                                         right: LookingForIrisSpec(),
+                                         placement: .crop(LookingForEyePair.crop))
+                        .frame(width: h * LookingForEyePair.crop.width / LookingForEyePair.crop.height,
+                               height: h)
+                    AngryFaceCanvas(pose: AngryBreakChoreography.pose(input(name, gaze)),
+                                    iris: iris,
+                                    left: LookingForIrisSpec(),
+                                    right: LookingForIrisSpec(),
+                                    placement: .crop(AngryEyePair.crop))
+                        .frame(width: h * AngryEyePair.crop.width / AngryEyePair.crop.height,
+                               height: h)
+                }
+            }
+        }
+        .padding(20)
+        .background(Color.black)
+        let renderer = ImageRenderer(content: grid)
+        renderer.scale = 1
+        if let cg = renderer.cgImage {
+            let rep = NSBitmapImageRep(cgImage: cg)
+            try? rep.representation(using: .png, properties: [:])?
+                .write(to: URL(fileURLWithPath: out))
+        }
+    }
+    exit(0)
+}
+
+// Headless check that the break faces look where the step says during the intro clip:
+// `Sharingan --render-intro-gaze <path> [direction] [original]`. Rows: Looking-for, Angry;
+// columns: elapsed 0.5, 1.5, 3, 5, 8 s with the step "direction" active since the start.
+if let i = CommandLine.arguments.firstIndex(of: "--render-intro-gaze"),
+   i + 1 < CommandLine.arguments.count {
+    let out = CommandLine.arguments[i + 1]
+    let args = Array(CommandLine.arguments.dropFirst(i + 2))
+    let dirs: [String: GazeDirection] = ["right": .right, "left": .left, "up": .up, "down": .down, "center": .center]
+    let dir = args.first(where: { dirs[$0] != nil }) ?? "right"
+    let iris: BreakIrisStyle = args.contains("original") ? .original : .sharingan
+    MainActor.assumeIsolated {
+        let times: [Double] = [0.5, 1.5, 3, 5, 8]
+        func input(_ t: Double) -> BreakFaceInput {
+            BreakFaceInput(elapsed: t, remaining: 100, direction: dir, gaze: dirs[dir] ?? .center,
+                           phaseElapsed: t, holdSeconds: 30, previousOpenness: 1, iris: iris)
+        }
+        let h: CGFloat = 110
+        let grid = VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 16) {
+                ForEach(times, id: \.self) { t in
+                    Text("\(dir) @ \(t, specifier: "%.1f") s")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.8))
+                        .frame(width: h * LookingForEyePair.crop.width / LookingForEyePair.crop.height)
+                }
+            }
+            HStack(spacing: 16) {
+                ForEach(times, id: \.self) { t in
+                    LookingForFaceCanvas(pose: LookingForBreakChoreography.pose(input(t)),
+                                         iris: iris, left: LookingForIrisSpec(), right: LookingForIrisSpec(),
+                                         placement: .crop(LookingForEyePair.crop))
+                        .frame(width: h * LookingForEyePair.crop.width / LookingForEyePair.crop.height, height: h)
+                }
+            }
+            HStack(spacing: 16) {
+                ForEach(times, id: \.self) { t in
+                    AngryFaceCanvas(pose: AngryBreakChoreography.pose(input(t)),
+                                    iris: iris, left: LookingForIrisSpec(), right: LookingForIrisSpec(),
+                                    placement: .crop(AngryEyePair.crop))
+                        .frame(width: h * AngryEyePair.crop.width / AngryEyePair.crop.height, height: h)
+                }
+            }
+        }
+        .padding(20)
+        .background(Color.black)
+        let renderer = ImageRenderer(content: grid)
         renderer.scale = 1
         if let cg = renderer.cgImage {
             let rep = NSBitmapImageRep(cgImage: cg)
@@ -620,7 +785,7 @@ if let outDir = HeadlessRender.outputDirectory(for: "--render-dev-preview") {
                 .environment(\.colorScheme, .dark),
               to: "\(outDir)/report.png",
               size: NSSize(width: 600, height: 560))
-        write(StatsExtrasView(stats: timer.stats)
+        write(StatsExtrasView(stats: timer.combinedStats)
                 .frame(width: 640)
                 .padding(20)
                 .background(Color(white: 0.12))
@@ -665,6 +830,68 @@ if let outDir = HeadlessRender.outputDirectory(for: "--render-dev-preview") {
                         .environment(\.colorScheme, .dark),
                     to: "\(outDir)/editor.png",
                     size: NSSize(width: 460, height: 980))
+        // Habits: three habit tasks (two manual with ~5 weeks of ticks, one
+        // pomodoro-mode credited today) so the eyes, strips, KPIs and charts
+        // all have data. Throwaway store, like every sample above.
+        do {
+            let cal = Calendar.current
+            let today = cal.startOfDay(for: Date())
+            let start = cal.date(byAdding: .day, value: -40, to: today)!
+            store.add(title: "Read a book", category: "Personal")
+            store.add(title: "Drink water", category: "Personal")
+            store.add(title: "Meditate", category: "Personal")
+            store.add(title: "Prepare the quarterly planning review with the whole leadership team", category: "Personal")
+            let read = store.tasks.first { $0.title == "Read a book" }!.id
+            let water = store.tasks.first { $0.title == "Drink water" }!.id
+            let med = store.tasks.first { $0.title == "Meditate" }!.id
+            let long = store.tasks.first { $0.title.hasPrefix("Prepare the quarterly") }!.id
+            store.setHabit(TaskHabit(schedule: .daily, mode: .both(target: 3), startDay: start), for: long)
+            store.setHabit(TaskHabit(schedule: .daily, mode: .both(target: 2), startDay: start), for: read)
+            store.setHabit(TaskHabit(schedule: .daily, mode: .manual, startDay: start), for: water)
+            store.setHabit(TaskHabit(schedule: .weekdays([2, 4, 6]), mode: .manual, startDay: start), for: med)
+            for back in 1...40 {
+                let day = cal.date(byAdding: .day, value: -back, to: today)!
+                if back <= 16 || back % 3 != 0 { store.toggleHabitCheck(taskID: water, day: day) }
+                if back % 4 != 1 { store.toggleHabitCheck(taskID: med, day: day) }
+            }
+            // Non-red theme so the habit chrome visibly follows the accent.
+            let savedTheme = timer.settings.theme
+            timer.settings.theme = .ocean
+            defer { timer.settings.theme = savedTheme }
+            let habitAccent = timer.settings.theme.accent
+            store.incrementPomodoro(read)
+            store.toggleHabitCheck(taskID: water, day: today)
+            store.toggleHabitCheck(taskID: read, day: today)
+            writeHosted(MenuBarView(timer: timer, initialTab: .habits)
+                            .background(Color.black.opacity(0.85))
+                            .environment(\.colorScheme, .dark),
+                        to: "\(outDir)/menubar-habits.png",
+                        size: NSSize(width: 420, height: 820), settle: 0.8)
+            writeHosted(HabitsView(timer: timer, initialExpanded: water)
+                            .environment(\.habitAccent, habitAccent)
+                            .padding(24)
+                            .background(Color(white: 0.10))
+                            .environment(\.colorScheme, .dark),
+                        to: "\(outDir)/habits.png",
+                        size: NSSize(width: 980, height: 1300), settle: 0.8)
+            writeHosted(AnalyticsHabitsView()
+                            .environment(\.habitAccent, habitAccent)
+                            .padding(24)
+                            .background(Color(white: 0.10))
+                            .environment(\.colorScheme, .dark),
+                        to: "\(outDir)/habits-dashboard.png",
+                        size: NSSize(width: 980, height: 1100), settle: 0.8)
+            writeHosted(TaskEditorView(task: store.tasks.first { $0.id == med }!, settings: timer.settings)
+                            .environment(\.habitAccent, habitAccent)
+                            .environment(\.colorScheme, .dark),
+                        to: "\(outDir)/habit-editor.png",
+                        size: NSSize(width: 460, height: 1100))
+            writeHosted(TaskEditorView(task: store.tasks.first { $0.id == read }!, settings: timer.settings)
+                            .environment(\.habitAccent, habitAccent)
+                            .environment(\.colorScheme, .dark),
+                        to: "\(outDir)/habit-editor-both.png",
+                        size: NSSize(width: 460, height: 1100))
+        }
         // The Notch HUD page, Advanced accordion down: the whole category, and
         // on a Mac with no camera housing its disabled state — the one part of
         // the HUD that is visible without a notch, so the one part that can be
@@ -704,6 +931,16 @@ if let outDir = HeadlessRender.outputDirectory(for: "--render-dev-preview") {
                         .environment(\.colorScheme, .dark),
                     to: "\(outDir)/settings-tasks.png",
                     size: NSSize(width: 640, height: 1100))
+        // Breaks and Sharingan Eyes pages — where the glass segmented pickers
+        // (face/eye, pattern animation, spin speed) and glass switches live.
+        for category in [SettingsCategory.breaks, .sharingan] {
+            writeHosted(SettingsView(timer: timer, settings: .constant(timer.settings),
+                                     initialCategory: category)
+                            .background(Color(white: 0.12))
+                            .environment(\.colorScheme, .dark),
+                        to: "\(outDir)/settings-\(category.rawValue).png",
+                        size: NSSize(width: 640, height: 2400))
+        }
         // The Tasks tab with the seeded list — hosted, because its list is a
         // ScrollView. The view bar (search / matrix / import / queue) is here.
         writeHosted(TasksView(timer: timer)

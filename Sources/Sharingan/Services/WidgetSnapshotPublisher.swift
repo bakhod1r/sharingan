@@ -95,10 +95,12 @@ final class WidgetSnapshotPublisher {
             remainingSeconds: remaining,
             totalSeconds: total,
             taskTitle: TaskStore.shared.activeTask?.title,
-            todayPomodoros: timer.stats.completedTodayCount(now: now),
+            todayPomodoros: timer.combinedStats.completedTodayCount(now: now),
             dailyGoal: timer.settings.dailyPomodoroGoal,
-            streakDays: timer.stats.streakDays,
-            updatedAt: now)
+            streakDays: timer.combinedStats.streakDays,
+            updatedAt: now,
+            isCountUp: timer.isCountUpMode,
+            elapsedSeconds: timer.elapsedSeconds)
     }
 
     private func fingerprint(_ s: WidgetSnapshot) -> String {
@@ -109,6 +111,6 @@ final class WidgetSnapshotPublisher {
             : "r\(Int(s.remainingSeconds.rounded()))"
         return [s.phase.rawValue, "\(s.isRunning)", time, "\(Int(s.totalSeconds))",
                 s.taskTitle ?? "", "\(s.todayPomodoros)", "\(s.dailyGoal)",
-                "\(s.streakDays)"].joined(separator: "|")
+                "\(s.streakDays)", "\(s.isCountUp == true)"].joined(separator: "|")
     }
 }

@@ -9,12 +9,17 @@ struct BreakView: View {
     /// Force-show the Exit button regardless of the user setting (used by the
     /// Settings "Preview break screen" so the preview can always be closed).
     var forceExit: Bool = false
+    /// Forced break: set while the break must be earned by doing the exercises.
+    var forcedGate: ForcedBreakGate?
+    /// Random face/eye draw for this break (nil until the view appears).
+    @State private var randomLook: BreakLook?
     var body: some View {
         TimerTicking(timer.clock) { breakBody }
     }
 
     @ViewBuilder private var breakBody: some View {
         let remaining = max(0, timer.remainingSeconds)
+        let display = max(0, timer.displaySeconds)
 
         GeometryReader { geo in
             // Eyes scale with the screen, centred on one flat backdrop color —
@@ -27,7 +32,7 @@ struct BreakView: View {
                     .ignoresSafeArea()
 
                 VStack(spacing: 0) {
-                    titleRow(remaining: remaining)
+                    titleRow(display: display)
                         .padding(.horizontal, max(40, geo.size.width * 0.05))
                         .padding(.top, max(34, geo.size.height * 0.05))
 
@@ -38,18 +43,58 @@ struct BreakView: View {
 
                     Spacer()
 
-                    MoveEyePair(direction: validator.currentStep?.direction ?? "center",
-                                gaze: validator.currentStep?.targetGaze ?? .center,
-                                eyeSize: eyeH,
-                                style: timer.settings.sharinganStyle,
-                                rightStyle: timer.settings.sharinganStyleRight,
-                                holdSeconds: validator.currentStep?.holdSeconds ?? 0,
-                                transition: timer.settings.breakPatternTransition,
-                                endDate: Date().addingTimeInterval(remaining),
-                                evolves: timer.settings.breakPatternMixed,
-                                spinSeconds: timer.settings.breakPatternSpinSeconds)
+                    Group {
+                        switch activeLook.face {
+                        case .lookingFor:
+                            LookingForEyePair(direction: validator.currentStep?.direction ?? "center",
+                                              gaze: validator.currentStep?.targetGaze ?? .center,
+                                              eyeSize: eyeH,
+                                              style: activeLook.leftStyle,
+                                              rightStyle: activeLook.rightStyle,
+                                              holdSeconds: validator.currentStep?.holdSeconds ?? 0,
+                                              transition: timer.settings.breakPatternTransition,
+                                              endDate: Date().addingTimeInterval(remaining),
+                                              evolves: timer.settings.breakPatternMixed,
+                                              spinSeconds: timer.settings.breakPatternSpinSeconds,
+                                              iris: activeLook.iris)
+                        case .angry:
+                            AngryEyePair(direction: validator.currentStep?.direction ?? "center",
+                                         gaze: validator.currentStep?.targetGaze ?? .center,
+                                         eyeSize: eyeH,
+                                         style: activeLook.leftStyle,
+                                         rightStyle: activeLook.rightStyle,
+                                         holdSeconds: validator.currentStep?.holdSeconds ?? 0,
+                                         transition: timer.settings.breakPatternTransition,
+                                         endDate: Date().addingTimeInterval(remaining),
+                                         evolves: timer.settings.breakPatternMixed,
+                                         spinSeconds: timer.settings.breakPatternSpinSeconds,
+                                         iris: activeLook.iris)
+                        case .sharingan:
+                            MoveEyePair(direction: validator.currentStep?.direction ?? "center",
+                                        gaze: validator.currentStep?.targetGaze ?? .center,
+                                        eyeSize: eyeH,
+                                        style: activeLook.leftStyle,
+                                        rightStyle: activeLook.rightStyle,
+                                        holdSeconds: validator.currentStep?.holdSeconds ?? 0,
+                                        transition: timer.settings.breakPatternTransition,
+                                        endDate: Date().addingTimeInterval(remaining),
+                                        evolves: timer.settings.breakPatternMixed,
+                                        spinSeconds: timer.settings.breakPatternSpinSeconds,
+                                        iris: activeLook.iris)
+                        }
+                    }
+                    .onAppear { drawRandomLook() }
+                    .onChange(of: validator.currentStep) {
+                        if timer.settings.breakRandomChange == .eachStep { drawRandomEyes() }
+                    }
 
                     Spacer()
+
+                    if let forcedGate {
+                        ForcedBreakStatusView(gate: forcedGate, validator: validator,
+                                              clock: timer.clock)
+                            .padding(.bottom, 12)
+                    }
 
                     caption
                         .padding(.bottom, 18)
@@ -83,29 +128,57 @@ struct BreakView: View {
                     .padding(.bottom, 40)
                 }
 
-                if timer.settings.cameraEyeTrackingEnabled,
-                   CameraService.shared.isAuthorized {
-                    VStack {
-                        Spacer()
-                        HStack { Spacer()
-                            CameraIndicatorBadge(camera: CameraService.shared)
-                                .padding(20)
-                        }
-                    }
-                }
+                // TEMP DISABLED with break camera detection (BreakWindowManager).
+                // if timer.settings.cameraEyeTrackingEnabled,
+                //    CameraService.shared.isAuthorized {
+                //     ExerciseMistakeOverlay(mistake: validator.mistake,
+                //                            target: validator.currentStep?.targetGaze ?? .center)
+                //     VStack {
+                //         Spacer()
+                //         HStack { Spacer()
+                //             CameraIndicatorBadge(camera: CameraService.shared)
+                //                 .padding(20)
+                //         }
+                //     }
+                // }
             }
         }
         // Break session start/stop (TTS, validator, camera) lives in
         // BreakWindowManager — one view is created PER SCREEN, so doing it
         // here ran everything once per monitor.
         .onReceive(eyeTracker.$state) { state in
-            validator.ingest(gaze: state.gaze, isBlinking: state.isBlinking)
+            validator.ingest(gaze: state.gaze, isBlinking: state.isBlinking,
+                             faceDetected: state.faceDetected)
         }
     }
 
-    private var showExit: Bool { timer.settings.showExitBreakButton || forceExit }
+    /// Fixed mode: exactly the Settings values. Random: this break's draw.
+    private var activeLook: BreakLook {
+        let s = timer.settings
+        if s.breakFaceEyeMode == .random, let randomLook { return randomLook }
+        return BreakFaceEyeRandomizer.fixedLook(s)
+    }
 
-    private func titleRow(remaining: TimeInterval) -> some View {
+    private func drawRandomLook() {
+        guard timer.settings.breakFaceEyeMode == .random else { randomLook = nil; return }
+        var rng = SystemRandomNumberGenerator()
+        randomLook = BreakFaceEyeRandomizer.look(settings: timer.settings, previous: randomLook, using: &rng)
+    }
+
+    /// `.eachStep`: the face stays for the whole break, only the eyes change.
+    private func drawRandomEyes() {
+        guard timer.settings.breakFaceEyeMode == .random else { return }
+        guard let cur = randomLook else { drawRandomLook(); return }
+        var rng = SystemRandomNumberGenerator()
+        randomLook = BreakFaceEyeRandomizer.eyesOnly(settings: timer.settings, current: cur, using: &rng)
+    }
+
+    private var showExit: Bool {
+        if forcedGate?.isEngaged == true { return false }   // forced: Esc-hold only
+        return timer.settings.showExitBreakButton || forceExit
+    }
+
+    private func titleRow(display: TimeInterval) -> some View {
         HStack(alignment: .center) {
             Text(validator.currentExercise?.name ?? "Sharingan exercises")
                 .font(.system(size: 34, weight: .bold, design: .rounded))
@@ -115,9 +188,9 @@ struct BreakView: View {
             Spacer(minLength: 12)
 
             HStack(spacing: 8) {
-                Text("Time Left:")
+                Text(timer.isCountUpMode ? "Elapsed:" : "Time Left:")
                     .foregroundStyle(.white.opacity(0.55))
-                Text(timer.settings.timeFormat.string(remaining))
+                Text(timer.settings.timeFormat.string(display))
                     .font(.dsTimer(20))
                     .foregroundStyle(.white)
             }
@@ -193,7 +266,7 @@ struct BreakView: View {
     private var nextQueuedTitle: String? {
         let store = TaskStore.shared
         return AppServices.focusQueue.taskIDs.lazy
-            .compactMap { id in store.tasks.first { $0.id == id && !$0.isDone } }
+            .compactMap { id in store.tasks.first { $0.id == id && !$0.isDone && $0.trashedAt == nil } }
             .first?.title
     }
 

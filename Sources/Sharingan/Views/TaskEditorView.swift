@@ -63,8 +63,10 @@ struct TaskEditorView: View {
                     estimateRecurrenceRow
                     projectField
                     notesSection
+                    HabitEditorSection(habit: $draft.habit, accent: accent)
                     allowedAppsSection
                     allowedSitesSection
+                    attentionGuardSection
                     subtasksSection
                     if !history.isEmpty { historySection }
                     if !taskAppTotals.isEmpty { appsUsedSection }
@@ -427,6 +429,20 @@ struct TaskEditorView: View {
         }
     }
 
+    private var attentionGuardSection: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ToggleRow(title: "Attention guard", isOn: $draft.attentionGuard)
+            Text("Screen turns red and the timer pauses when you look away.")
+                .font(.system(.caption, design: .rounded))
+                .foregroundStyle(Color.dsTertiary)
+            if settings.focusAttentionEnabled {
+                Text("Always guard is on in Settings — every session is guarded.")
+                    .font(.system(.caption, design: .rounded))
+                    .foregroundStyle(Color.dsTertiary)
+            }
+        }
+    }
+
     private func allowedAppChip(_ app: BlockedApp) -> some View {
         HStack(spacing: 6) {
             allowedAppIcon(app.bundleID)
@@ -601,9 +617,21 @@ struct TaskEditorView: View {
         }
         .contextMenu {
             Button {
-                if store.promoteSubtask(draft.id, sub.wrappedValue.id) != nil {
-                    draft.subtasks.removeAll { $0.id == sub.wrappedValue.id }
+                let step = sub.wrappedValue
+                // Saved step: the store promotes it in place. A new/edited step
+                // only exists in `draft`, so build the task from that copy.
+                if store.promoteSubtask(draft.id, step.id) == nil {
+                    store.insert(TaskItem(title: step.title,
+                                          category: draft.category,
+                                          tags: draft.tags,
+                                          pomodorosDone: step.pomodorosDone,
+                                          estimatedPomodoros: step.estimatedPomodoros,
+                                          project: draft.project,
+                                          priority: step.priority != .none ? step.priority
+                                                                           : draft.priority,
+                                          pomodoroKind: step.pomodoroKind))
                 }
+                draft.subtasks.removeAll { $0.id == step.id }
             } label: {
                 Label("Make a task", systemImage: "arrow.up.right.square")
             }

@@ -93,6 +93,7 @@ struct MainWindowView: View {
         // One app accent: controls (pickers, toggles, sliders, menus) follow the
         // chosen theme instead of the stock system blue.
         .tint(timer.settings.theme.accent)
+        .environment(\.habitAccent, timer.settings.theme.accent)
         // App-wide reading-text scale (Settings › Appearance › Text size).
         .dynamicTypeSize(timer.settings.textSize.dynamicTypeSize)
     }
@@ -240,6 +241,7 @@ struct MainWindowView: View {
                     navRow(.timer)
                     navRow(.tasks)
                     navRow(.week)
+                    navRow(.habits)
                     navRow(.dashboard)
                     sidebarDivider
                     categoriesSection
@@ -822,7 +824,7 @@ struct MainWindowView: View {
     /// destructive "Remove tag" — unlike "Delete label" (which strips the tag
     /// off every task), it only drops the precreated placeholder itself.
     private func tagEditorPopover(_ tag: String) -> some View {
-        let totalUses = tasks.tasks.reduce(0) { $0 + ($1.tags.contains(tag) ? 1 : 0) }
+        let totalUses = tasks.tasks.reduce(0) { $0 + ($1.trashedAt == nil && $1.tags.contains(tag) ? 1 : 0) }
         let isRemovableCustom = totalUses == 0
             && tasks.customTags.contains { $0.caseInsensitiveCompare(tag) == .orderedSame }
         return VStack(alignment: .leading, spacing: 10) {
@@ -1088,8 +1090,8 @@ struct MainWindowView: View {
     /// instead of empty space (the way Todoist parks account/karma at the foot).
     @ViewBuilder
     private var sidebarFooter: some View {
-        let today = timer.stats.completedTodayCount()
-        let streak = timer.stats.streak.currentStreak
+        let today = timer.combinedStats.completedTodayCount()
+        let streak = timer.combinedStats.streak.currentStreak
         // The rail stacks the two stats and drops their captions — the icon
         // already says which is which at that width.
         let layout = sidebarCollapsed
@@ -1317,11 +1319,13 @@ struct MainWindowView: View {
     }
 
     /// Sidebar badge count per section: open tasks for Tasks, still-unscheduled
-    /// tasks for Week (the board's backlog). Zero hides the badge.
+    /// tasks with no due date for Week (the board's backlog). Zero hides the badge.
     private func badgeCount(for s: Section) -> Int {
         switch s {
-        case .tasks: return tasks.tasks.filter { !$0.isDone }.count
-        case .week:  return tasks.unscheduledTasks.count
+        case .tasks: return tasks.tasks.filter { !$0.isDone && $0.trashedAt == nil }.count
+        // Same set as the main-window WeeklyBoardView backlog (due-date based).
+        case .week:  return tasks.boardBacklogTasks.count
+        case .habits: return tasks.pendingHabitCount()
         default:     return 0
         }
     }
@@ -1404,6 +1408,14 @@ struct MainWindowView: View {
                 .padding(.horizontal, 28)
                 .padding(.top, 32)
                 .padding(.bottom, 24)
+        case .habits:
+            ScrollView {
+                HabitsView(timer: timer)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 40)
+                    .padding(.top, 40)
+                    .padding(.bottom, 32)
+            }
         case .dashboard:
             // Full-width like Week — the heatmap, charts and progress grid need
             // the whole window, not the 640pt-capped scaffold. Owns its scroll.
@@ -1476,7 +1488,7 @@ private struct TimerDetailView: View {
                               lineWidth: 20)
                     .frame(width: 300, height: 300)
                 VStack(spacing: 8) {
-                    Text(timer.settings.timeFormat.string(remaining))
+                    Text(timer.settings.timeFormat.string(max(0, timer.displaySeconds)))
                         .font(.dsTimer(76))
                         .foregroundStyle(.white)
                     if timer.isIdleAtFocus {

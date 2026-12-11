@@ -21,6 +21,7 @@ struct AnalyticsView: View {
         case load     = "Focus load"
         case timeline = "Timeline"
         case apps     = "Apps"
+        case habits   = "Habits"
         case report   = "Report"
         case export   = "Export"
         var id: String { rawValue }
@@ -32,6 +33,7 @@ struct AnalyticsView: View {
             case .load:     return "chart.bar.fill"
             case .timeline: return "clock.fill"
             case .apps:     return "app.badge.fill"
+            case .habits:   return "flame.fill"
             case .report:   return "list.bullet.rectangle"
             case .export:   return "square.and.arrow.up"
             }
@@ -43,7 +45,7 @@ struct AnalyticsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             tabPicker
-            filterBar
+            if tab != .habits { filterBar }
             Group {
                 switch tab {
                 case .overview:
@@ -52,7 +54,7 @@ struct AnalyticsView: View {
                     progress
                 case .heatmap:
                     AnalyticsHeatmapView(
-                        stats: timer.stats, accent: accent,
+                        stats: timer.combinedStats, accent: accent,
                         // A narrowed view can't read the aggregate history, so feed
                         // the heatmap a session-derived series instead.
                         override: filter.narrowsSessions || filter.isCustomRange
@@ -69,6 +71,8 @@ struct AnalyticsView: View {
                     AnalyticsAppsView(totals: AnalyticsEngine.appTotals(sessions: rangeSessions),
                                       accent: accent, range: filter.range,
                                       trackingMode: timer.settings.appTrackingMode)
+                case .habits:
+                    AnalyticsHabitsView()
                 case .report:
                     ReportView(timer: timer)
                 case .export:
@@ -85,16 +89,16 @@ struct AnalyticsView: View {
 
     private var progress: some View {
         VStack(spacing: 20) {
-            StatsSummaryView(stats: timer.stats,
+            StatsSummaryView(stats: timer.combinedStats,
                              focusMinutes: timer.settings.focusMinutes,
                              accent: accent,
                              dailyGoal: timer.settings.dailyPomodoroGoal)
                 .staggeredAppear(0)
-            StreakBadgeView(streak: timer.stats.streak)
+            StreakBadgeView(streak: timer.combinedStats.streak)
                 .staggeredAppear(1)
-            StatsChartView(stats: timer.stats, accent: accent)
+            StatsChartView(stats: timer.combinedStats, accent: accent)
                 .staggeredAppear(2)
-            StatsExtrasView(stats: timer.stats, accent: accent)
+            StatsExtrasView(stats: timer.combinedStats, accent: accent)
                 .staggeredAppear(3)
         }
     }
@@ -399,6 +403,8 @@ struct AnalyticsView: View {
     private var allowedTaskIDs: Set<UUID>? {
         guard filter.hasAttributionFilter else { return nil }
         let ids = tasks.tasks.filter { t in
+            // Trashed = deleted from the user's view; same as a hard delete here.
+            if t.trashedAt != nil { return false }
             if !filter.categories.isEmpty && !filter.categories.contains(t.category) {
                 return false
             }
@@ -504,7 +510,7 @@ struct AnalyticsView: View {
     private var plannedCounts: (Int, Int) {
         let open = tasks.count(.today)
         let doneToday = tasks.tasks.filter { t in
-            guard t.isDone, let at = t.completedAt else { return false }
+            guard t.isDone, t.trashedAt == nil, let at = t.completedAt else { return false }
             return Calendar.current.isDateInToday(at)
         }.count
         return (doneToday, open + doneToday)
@@ -526,7 +532,7 @@ struct AnalyticsView: View {
     private var overview: some View {
         let scores = overviewScores
         let burnout = BurnoutDetector.evaluate(sessions: recentSessions)
-        let suggestions = SmartSuggestions.insights(stats: timer.stats,
+        let suggestions = SmartSuggestions.insights(stats: timer.combinedStats,
                                                     sessions: recentSessions)
         return VStack(alignment: .leading, spacing: 16) {
             if burnout.isWarning { burnoutBanner(burnout) }
@@ -538,10 +544,10 @@ struct AnalyticsView: View {
             }
             HStack(spacing: 16) {
                 scoreCard(title: "Focus Score", score: scores.focus,
-                          caption: "Diqqat sifati — hajm, yakunlash, tanaffuslar\(rangeSuffix)")
+                          caption: "Focus quality — volume, completion, breaks\(rangeSuffix)")
                     .staggeredAppear(5)
                 scoreCard(title: "Consistency", score: scores.consistency,
-                          caption: "Rejaga rioya — reja, ritm, streak\(rangeSuffix)")
+                          caption: "Sticking to the plan — planning, rhythm, streak\(rangeSuffix)")
                     .staggeredAppear(6)
             }
             if !suggestions.isEmpty { suggestionsCard(suggestions) }
@@ -611,12 +617,17 @@ struct AnalyticsView: View {
             kpiCard(icon: "checkmark.seal.fill", value: Double(sessions.count),
                     format: { "\(Int($0))" }, label: "Sessions",
                     tint: accent, index: 1)
-            kpiCard(icon: "flame.fill", value: Double(timer.stats.streak.currentStreak),
+            kpiCard(icon: "flame.fill", value: Double(timer.combinedStats.streak.currentStreak),
                     format: { "\(Int($0))" }, label: "Day streak",
                     tint: .orange, index: 2)
             kpiCard(icon: "calendar", value: Double(days),
                     format: { "\(Int($0))" }, label: "Active days",
                     tint: .green, index: 3)
+            if let away = AnalyticsEngine.awayTotals(sessions: sessions) {
+                kpiCard(icon: "eye.slash.fill", value: Double(away.events),
+                        format: { "\(Int($0)) · \(Int((away.seconds / 60).rounded()))m" },
+                        label: "Looked away", tint: .red, index: 4)
+            }
         }
     }
 

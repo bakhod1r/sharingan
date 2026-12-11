@@ -251,7 +251,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         // Todoist-style minimal menu bar: just the stopwatch icon at rest, and
         // the icon + countdown only while a session is actually engaged
         // (running or paused mid-way). A fresh/reset timer shows the icon alone.
-        let s = max(0, timer.remainingSeconds)
+        let s = max(0, timer.displaySeconds)
         let engaged = timer.isRunning
             || (timer.remainingSeconds > 0 && timer.remainingSeconds < timer.totalSeconds)
         let show = engaged && timer.settings.showMenuBarCountdown
@@ -602,6 +602,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         coord.breakPresenter = BreakWindowManager.shared
         FocusLockWindowManager.shared.onStopSession = { [weak timer] in timer?.stop() }
         FocusLockService.shared.presenter = FocusLockWindowManager.shared
+        FocusAttentionService.shared.presenter = AttentionAlertWindowManager.shared
         coord.todayPanelController = TodayPanelWindowManager.shared
         coord.floatingWidgetController = FloatingWidgetWindowManager.shared
         coord.quickAddController = QuickAddWindowManager.shared
@@ -642,7 +643,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // but only start()s while the opt-in toggle is on. Everything
         // degrades to a calm status string without an account/entitlement.
         let sync = CloudSyncEngine(store: TaskStore.shared,
-                                   templates: TemplateStore.shared)
+                                   templates: TemplateStore.shared,
+                                   sessionLog: FocusSessionLog.shared)
         self.syncEngine = sync
         AppServices.syncEngine = sync
         coord.installSync(engine: sync)
