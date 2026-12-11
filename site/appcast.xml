@@ -6,6 +6,47 @@
     <description>Sharingan updates</description>
     <language>en</language>
     <item>
+      <title>Sharingan 1.18.0</title>
+      <pubDate>Fri, 11 Dec 2026 10:41:18 +0000</pubDate>
+      <sparkle:version>567</sparkle:version>
+      <sparkle:shortVersionString>1.18.0</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <description><![CDATA[
+
+### Added
+- **Allowed sites per task.** Next to allowed apps, a task can list sites
+  (e.g. `github.com`, subdomains included). During that task's focus session a
+  browser is allowed only while its current tab is on one of them — any other
+  site brings up the focus reminder, naming the site. Works with Safari,
+  Chrome, Brave, Edge, Arc and Vivaldi. The tab address is read only during a
+  locked session and is never stored or sent.
+
+### Changed
+- **Auto & repeat in one place.** Settings → Timer now has a single
+  "Auto & repeat" section: *Auto mode* (same as ∞ in the menu bar), the
+  per-phase auto-start toggles, and *Back-to-back focus* (N focus sessions
+  in a row, no break). Auto-start moved here from General.
+
+### Fixed
+- **Auto mode could not be turned off.** "Endless repeat" looped focus ↔
+  break exactly like Auto mode but ignored the auto-start toggles, so
+  switching ∞ or *Auto-start focus* off did nothing. Endless repeat is gone;
+  saved settings that used it open with Auto mode on, which now turns off.
+- **Menu bar icons next to the notch can be clicked again.** The notch panel
+  is now only as wide as the island while it is closed.
+- Syncing spins only the icon in the menu bar; the "Sync" label stays still.
+
+### Known limitations
+- Firefox can't report its current tab, so it is treated as a plain app
+  (allowed only if listed under Allowed apps).
+- The first time, macOS asks to let Sharingan control each browser — the
+  reminder steps aside while you answer; if refused, that browser stays
+  covered and the reminder explains how to allow it.
+
+      ]]></description>
+      <enclosure url="https://github.com/bakhod1r/sharingan/releases/download/v1.18.0/Sharingan.dmg" length="20550775" type="application/octet-stream" sparkle:edSignature="ODvIdL3pFmhtPiCpATDm3KwaNGMrizLmLhlhWLCwYb8h+4Wlf7GDFPEKvWFSRif3rJi+TTengMHHLky0aZ4DDA=="/>
+    </item>
+    <item>
       <title>Sharingan 1.17.1</title>
       <pubDate>Fri, 27 Nov 2026 06:25:58 +0000</pubDate>
       <sparkle:version>552</sparkle:version>
