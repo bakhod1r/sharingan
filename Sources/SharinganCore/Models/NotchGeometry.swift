@@ -542,11 +542,7 @@ public enum NotchGeometry {
     /// the island is closed there is **no window** over that region, and no
     /// cache to go stale.
     ///
-    /// Height only. The window keeps `panelSize`'s union **width** in every
-    /// state: the live ears legitimately span it, and its side margins sit in
-    /// the menu-bar row, where the silhouette mask already hands the pixels
-    /// back — horizontal never had the dead zone, because no state hangs window
-    /// below the menu bar without also being exactly this tall.
+    /// The width follows the state too — see `panelWidth`.
     ///
     /// Reads `config.sizedForRowCap`, like `panelSize` and for the same reason:
     /// tick a task off the *open* island and the island springs shorter, but
@@ -559,6 +555,21 @@ public enum NotchGeometry {
     public static func panelHeight(_ m: NotchScreenMetrics, size: NotchHUDSize,
                                    config: NotchContentConfig = .default) -> CGFloat {
         layout(m, size: size, config: config.sizedForRowCap).island.maxY
+    }
+
+    /// The panel *window*'s width while the island is in `size`. The window sits
+    /// above the menu bar and swallows clicks over its whole frame, drawn or
+    /// not, so any extra width is status items (ours and other apps') the user
+    /// cannot click. Symmetric about the cutout, so a one-eared island still
+    /// reserves the empty side. Expanded keeps the union width for the
+    /// shoulders' flare. `0` when there is no window.
+    public static func panelWidth(_ m: NotchScreenMetrics, size: NotchHUDSize,
+                                  config: NotchContentConfig = .default) -> CGFloat {
+        let l = layout(m, size: size, config: config.sizedForRowCap)
+        guard !l.island.isEmpty else { return 0 }
+        if size == .expanded { return l.panelSize.width }
+        let center = l.panelSize.width / 2
+        return 2 * max(center - l.island.minX, l.island.maxX - center)
     }
 
     /// Nothing drawn, nothing hittable — the layout of a display with no notch,

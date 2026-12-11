@@ -4,8 +4,8 @@ import Combine
 import SharinganCore
 
 /// The notch HUD's window. One `NSPanel` on one screen, pinned to the top
-/// center and **only ever as tall as the current island state's silhouette**
-/// (`NotchGeometry.panelHeight`; `syncPanelFrame` follows every state change).
+/// center and **only ever as big as the current island state's silhouette**
+/// (`NotchGeometry.panelWidth` / `panelHeight`; `syncPanelFrame` follows every state change).
 /// It is *above* the menu bar, so the content view's `hitTest` must return nil
 /// everywhere the island isn't drawn — otherwise the top of the screen stops
 /// accepting clicks. The frame hugging is the second, sturdier line of the same
@@ -314,20 +314,16 @@ final class NotchWindowManager {
 
     // MARK: - Panel
 
-    /// The window's frame for one island state: the union **width** (the live
-    /// ears legitimately span it, and its side margins sit in the menu-bar row,
-    /// which the silhouette mask already hands back), the state's own
-    /// **height** (`NotchGeometry.panelHeight`), top edge pinned to the
-    /// screen's.
+    /// The window's frame for one island state: the state's own width and
+    /// height (`NotchGeometry.panelWidth` / `panelHeight`), centered on the
+    /// screen, top edge pinned to the screen's.
     ///
-    /// The pinning is what makes a resize coordinate-neutral: AppKit is y-up,
-    /// the geometry y-down with its origin at the panel's *top*-left, so a
-    /// top-pinned window whose only moving edge is the bottom
-    /// (`origin.y = screen.maxY - height`) never shifts a coordinate the mask,
-    /// the tracking or the views use — geometry (0,0) stays exactly at the
-    /// screen's top-center-left of the panel, whatever the height.
+    /// The geometry measures y down from that top edge and x across a
+    /// union-width canvas centered on the window, so a resize moves neither:
+    /// the view centers the canvas and `geometryPoint` adds the same offset.
     private func panelFrame(on screen: NSScreen, for size: NotchHUDSize) -> NSRect {
-        let width = NotchGeometry.panelSize(model.metrics, config: model.config).width
+        let width = NotchGeometry.panelWidth(model.metrics, size: size,
+                                             config: model.config)
         let height = NotchGeometry.panelHeight(model.metrics, size: size,
                                                config: model.config)
         return NSRect(
@@ -414,9 +410,11 @@ final class NotchWindowManager {
             return
         }
 
-        if frame.height >= panel.frame.height {
+        if frame.height >= panel.frame.height, frame.width >= panel.frame.width {
             apply(frame, to: panel)
         } else {
+            // Take whatever grows right away; the rest waits for the collapse.
+            apply(panel.frame.union(frame), to: panel)
             frameJob = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: .seconds(NotchMotion.windowShrinkDelay))
                 guard !Task.isCancelled, let self, let panel = self.panel else { return }
@@ -482,6 +480,9 @@ final class NotchWindowManager {
             rootView: NotchHUDView(model: model, timer: timer)
                 .environmentObject(timer))
         host.model = model
+        // The manager alone sizes the window; the root view's fixed-width
+        // canvas must not push a minimum size back onto it.
+        host.sizingOptions = []
         host.autoresizingMask = [.width, .height]
         // Belt and braces with the view's own `.ignoresSafeArea()`: on a
         // notched Mac the hosted root would otherwise be inset by the screen's
@@ -591,12 +592,11 @@ private final class NotchPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
-/// Hit-testing is the safety-critical part: the panel spans ~356pt of the
-/// menu-bar row at all times (and hangs ~290pt below it while the island is
-/// open), and anything it swallows is a click the user loses. Only the
-/// currently rendered island shape is hittable. The window's frame hugging the
-/// state (`syncPanelFrame`) is the belt to this suspender: everywhere the
-/// island *can't* be, there is no window to hit-test at all.
+/// The window swallows every click inside its frame (`ignoresMouseEvents` is
+/// set explicitly), drawn or not: a nil `hitTest` does not pass the click to
+/// the app underneath. So the frame hugging the state (`syncPanelFrame`) is
+/// what gives the menu bar back; hit-testing only decides which clicks inside
+/// it reach the island.
 private final class NotchHostingView<Content: View>: NSHostingView<Content> {
     weak var model: NotchHUDModel?
     private var tracking: NSTrackingArea?
@@ -607,7 +607,13 @@ private final class NotchHostingView<Content: View>: NSHostingView<Content> {
     /// it again would mirror the mask onto the empty bottom of the panel. Handle
     /// both cases rather than assuming either.
     private func geometryPoint(_ local: CGPoint) -> CGPoint {
-        isFlipped ? local : CGPoint(x: local.x, y: bounds.height - local.y)
+        // The geometry's canvas is the union width, centered on the window,
+        // which is usually narrower.
+        let canvas = model.map {
+            NotchGeometry.panelSize($0.metrics, config: $0.config).width
+        } ?? bounds.width
+        return CGPoint(x: local.x + (canvas - bounds.width) / 2,
+                       y: isFlipped ? local.y : bounds.height - local.y)
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {

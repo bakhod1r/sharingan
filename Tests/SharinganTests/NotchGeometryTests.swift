@@ -115,6 +115,32 @@ struct NotchGeometryTests {
         }
     }
 
+    /// The window must not cover menu-bar pixels the island doesn't need: it
+    /// sits above the status items and swallows their clicks.
+    @Test("the window's width hugs the current state, centered on the cutout")
+    func panelWidthHugsTheState() {
+        let m = Self.notched
+        let union = NotchGeometry.panelSize(m)
+
+        #expect(NotchGeometry.panelWidth(m, size: .idle) == m.notchWidth)
+        #expect(NotchGeometry.panelWidth(m, size: .live)
+                == m.notchWidth + 2 * NotchGeometry.earWidth)
+        #expect(NotchGeometry.panelWidth(m, size: .expanded) == union.width)
+        #expect(NotchGeometry.panelWidth(m, size: .hidden) == 0)
+
+        for size in NotchHUDSize.allCases {
+            #expect(NotchGeometry.panelWidth(Self.plain, size: size) == 0)
+            let w = NotchGeometry.panelWidth(m, size: size)
+            let island = NotchGeometry.layout(m, size: size).island
+            let minX = (union.width - w) / 2
+            #expect(w <= union.width)
+            if !island.isEmpty {
+                #expect(island.minX >= minX - 0.01)
+                #expect(island.maxX <= minX + w + 0.01)
+            }
+        }
+    }
+
     /// The window's height per state — the click-through fix. The window used
     /// to be the union of every state at all times and relied on hit-testing +
     /// alpha click-through (which the window server caches, stalely) for

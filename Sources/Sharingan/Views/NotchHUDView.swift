@@ -105,18 +105,21 @@ struct NotchHUDView: View {
                 }
                 .offset(x: l.island.minX, y: l.island.minY)
         }
-        // Fill whatever the host proposes, pinned to the top-left, rather than
+        // Fill whatever the host proposes, pinned to the top, rather than
         // a fixed `l.panelSize`. The window's *height* now hugs the current
         // state (`NotchWindowManager.syncPanelFrame`), and a root view with a
         // fixed size taller than the hosting view's bounds would be *centered*
         // in them by `NSHostingView` — sliding the island, and every rect the
         // mask assumes, half the difference up the screen. Filling keeps
-        // geometry (0,0) glued to the hosting view's top-left at every window
-        // height; the width the manager sets is `panelSize`'s union width, so
-        // the x-coordinates are unchanged. (The dev preview proposes the full
+        // geometry's y = 0 glued to the hosting view's top at every window
+        // height. (The dev preview proposes the full
         // union `panelSize` around this view and photographs the same thing it
         // always did.)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(width: l.panelSize.width)
+        // The window is narrower than the canvas in most states: center the
+        // canvas on it. `minWidth: 0` lets the frame be smaller than its child.
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity,
+               alignment: .top)
         // The panel deliberately overlaps the menu bar and the notch; SwiftUI
         // would otherwise inset the content by the screen's top safe area and
         // push the island ~37pt below the rect the mask assumes it occupies.
