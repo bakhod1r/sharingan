@@ -4,8 +4,8 @@
 
 <h1 align="center">Sharingan</h1>
 
-<p align="center"><b>Pomodoro &amp; eye-health for macOS</b><br>
-A menu-bar Pomodoro timer, a full task manager, and guided eye exercises — in one liquid-glass app.</p>
+<p align="center"><b>Pomodoro, habits &amp; eye-health for macOS</b><br>
+A menu-bar Pomodoro timer, full task &amp; habit manager, and guided eye exercises — in one liquid-glass app.</p>
 
 <p align="center">
   <a href="https://github.com/bakhod1r/sharingan/releases/latest"><img src="https://img.shields.io/github/v/release/bakhod1r/sharingan?color=E5484D" alt="Latest release"></a>
@@ -27,35 +27,30 @@ A menu-bar Pomodoro timer, a full task manager, and guided eye exercises — in 
   <img src="site/assets/app/iris/itachi.png" width="56" alt="Itachi iris">
   <img src="site/assets/app/iris/madara.png" width="56" alt="Madara iris">
   <img src="site/assets/app/iris/rinnegan.png" width="56" alt="Rinnegan iris">
-  <br><sub>18 Sharingan iris styles, rendered by the app itself</sub>
+  <br><sub>18 Sharingan iris styles, rendered as vector art by the app itself</sub>
 </p>
 
 ---
 
-Sharingan protects your eyes while you work: focus in Pomodoro blocks, then the
-screen locks for a real break with guided eye drills — optionally verified by
-the camera. A complete task system with natural-language input (English +
-Uzbek) keeps the work itself organized.
+Sharingan protects your eyes and keeps your work in flow: focus in Pomodoro
+blocks, then the screen locks for a real break with guided eye drills led by
+animated Sharingan faces. A complete task &amp; habit system with
+natural-language input in **25 languages** (including English and Uzbek) keeps
+everything organized — private, offline-first, and free.
 
-> Formerly known as **Blink** — you may still see the old name in the site URL
-> and history. Pure SwiftPM — no Xcode project required.
+> Formerly known as **Blink** — you may still see the old name in history. Pure
+> SwiftPM — no Xcode project required.
 
 ## Install
 
 **Download** — grab `Sharingan.dmg` from the
 [latest release](https://github.com/bakhod1r/sharingan/releases/latest) and drag
-the app into Applications. The build is universal — Apple silicon and Intel.
+Sharingan into **Applications**. Releases are universal (Apple Silicon &amp;
+Intel), Developer ID signed, notarized by Apple, and include automatic updates
+via Sparkle.
 
-Builds are ad-hoc signed, not notarized, so macOS blocks the first launch with
-*"Apple could not verify Sharingan is free of malware"*. On macOS 15+ the old
-right-click → **Open** trick no longer works; clear the quarantine flag instead:
-
-```bash
-xattr -cr /Applications/Sharingan.app
-```
-
-(Or open it once, then approve it in **System Settings → Privacy & Security →
-Open Anyway**.)
+*(If you build locally without a Developer ID and macOS blocks the first launch,
+clear the quarantine flag with `xattr -cr /Applications/Sharingan.app`.)*
 
 **Build from source** — requires macOS 14+ and Xcode command-line tools:
 
@@ -68,62 +63,85 @@ Scripts/install-cli.sh      # optional: put the `tired` CLI on your PATH
 ## Features
 
 **Timer / Pomodoro**
-- Three gears — Small `10′+3′`, Normal `25′+5′`, Big `90′+15′` (each editable),
-  countdown or count-up, auto-cycle, long breaks every N pomodoros, `±5m` on
-  the fly.
+- Three gears — Small `10′+3′`, Normal `25′+5′`, Big / Deep Work `90′+15′` (each
+  editable), countdown or count-up, auto-cycle, cumulative daily long breaks
+  every N pomodoros, `±5m` on the fly.
 - Natural-language time input (`5 min`, `2h 30m`, `5pm`, `+5m`), sleep-aware
-  tracking, and a custom one-off session length.
+  tracking, and custom one-off session lengths.
+- Built to stay light: ~1.5% CPU during active sessions and ~0.1% idle.
 
 **Tasks & planning**
-- Full task system: title, priority, tags, projects, categories, due dates,
-  notes, estimates, subtasks (each with its own priority/estimate), recurrence,
-  and templates.
+- Full task system: five priority levels (`P1`–`P5`), tags, projects,
+  categories, due dates, notes, pomodoro estimates, subtasks (each with its own
+  priority, estimate, and gear), recurrence, and templates.
 - Natural-language quick add in the **world's 25 most-spoken languages** at
-  once — e.g. `ertaga 15:00 p1 #ish ~2 hisobot yozish` — with live parse chips
-  as you type.
+  once — e.g. `tomorrow 15:00 p1 #work ~2 ship release` or
+  `ertaga 15:00 p1 #ish ~2 hisobot yozish` — with live parse chips as you type.
 - Bulk import from Markdown or JSON (paste, drag a file, or drop into any
   add-a-task field), with duplicate detection.
-- Smart views (Today, Upcoming, All, Completed), free-text search, sort/filter
-  menus shared across every surface, and CSV export.
-- **Focus queue** that advances task by task, an **Eisenhower matrix**,
-  a **weekly board**, and a floating desktop **Today panel**.
+- Smart views (Today, Upcoming, All, Completed), free-text search, shared
+  sort/filter menus, **Focus queue**, **Eisenhower matrix**, **Weekly board**,
+  day-paged **Report**, and CSV/XLSX export.
+
+**Habit tracker**
+- Track any task as a habit — every day, chosen weekdays, or N times a week.
+- Complete a day by reaching a **Pomodoro target**, a **Manual check**, or
+  **both** — directly from the main **Habits** section or the **Menu Bar Habits
+  tab**.
+- Each habit has a Sharingan eye that awakens as its streak grows (`1–3 tomoe →
+  Mangekyō → Eternal → Rinnegan`), backed by a Dashboard tab with streaks,
+  charts, and a 12-week activity heatmap.
 
 **Breaks & eye health**
-- Full-screen, multi-monitor break overlay at screen-saver level; ⌘Q/⌘W/⌘Tab
-  are blocked until the break ends (skippable if you allow it).
-- 20-20-20, 8-direction gaze, and blink drills with animated guides and voice
-  guidance (TTS).
-- Optional **camera verification** of blinks and gaze via Vision, with a
-  privacy indicator.
+- Full-screen, multi-monitor break overlay at screen-saver level; `⌘Q`, `⌘W`,
+  and `⌘Tab` stay blocked until the break ends (skippable if allowed).
+- **20-20-20**, **8-direction gaze**, and **blink** drills with smooth animated
+  guides and voice guidance (TTS).
+- **Three break faces** — *Classic Sharingan*, *Looking-for*, and *Angry* — each
+  supporting *Sharingan* or *Original* eyes, plus **Random mode** (per break or
+  per step, matching or mismatched left/right eyes).
 - Ambience sounds (white noise, rain, forest, lo-fi), smooth screen dim,
   optional Night Shift warmth, and posture/water/custom reminders.
 
 **Sharingan eyes & visuals**
-- 18 iris styles — classic tomoe through Mangekyō to Rinnegan — all rendered
-  as vector art, evolving as you use the app.
-- Animated eyes on the break screen and an optional live desktop wallpaper
-  that follows the cursor.
+- **18 vector Sharingan iris styles** — from 1-tomoe classic through Mangekyō,
+  Itachi, Kamui, and Madara to Rinnegan — evolving as you build streaks.
+- Animated eyes on the break screen and an optional live desktop wallpaper that
+  follows your cursor.
 
-**Six surfaces**
-- Menu-bar popover, main window, notch HUD with live "ears", a draggable
-  floating pill timer, a desktop WidgetKit widget, and the glass Today panel.
+**Six native surfaces**
+- Menu-bar popover (with Tasks, Habits, Week &amp; Report tabs), main window,
+  MacBook **Notch HUD** with live "ears", draggable **Floating pill** timer,
+  desktop **WidgetKit** widget, and floating glass **Today panel**.
 
-**Stats, streaks & rewards**
-- Daily/weekly/monthly focus history and charts, consecutive-day streaks with
-  milestone badges (1→365 days), per-task and per-project focus logs, and a
-  configurable daily pomodoro goal.
+**Focus enforcement & on-device camera guard**
+- **Attention guard (camera, opt-in):** during a focus session, looking away
+  past the grace period turns the screens red and pauses the timer; looking back
+  resumes it (typing and looking down at the keyboard don't trip it). Frames
+  never leave your Mac.
+- **Focus lock (allowed apps per task):** pick the apps a task needs — switching
+  away shows a full-screen task reminder with *Back to app*, *Allow 5 min*, or
+  *Stop session*.
+- **Global app blocker:** hide or force-quit distracting apps (Chrome, Slack,
+  Telegram, etc.) during focus or breaks, plus automatic Do Not Disturb.
 
-**Themes & interface**
-- 20 themes — Liquid Glass, Frosted, Midnight, Cream, Neon, Mono, Forest, Sunset, Ocean and more — with
-  searchable settings and a global menu bar.
+**Stats, streaks & iCloud sync**
+- Daily/weekly/monthly focus history, streaks with milestone badges
+  (`1 → 365` days), per-task/per-project/per-weekday analytics, burnout
+  detection, and configurable daily pomodoro goals.
+- **Opt-in iCloud sync (off by default):** syncs tasks, habits, projects,
+  categories, tags, templates, session logs, focus stats, and settings between
+  your Macs through your private CloudKit database. Zero developer servers, zero
+  accounts, zero tracking.
 
-**Focus enforcement & integrations**
-- Hide or force-quit distracting apps during focus/breaks (Chrome, Slack,
-  Telegram… presets included), automatic Do Not Disturb, rebindable global
-  hotkeys, the `sharingan://` URL scheme for Shortcuts/Raycast, and the
-  `tired` CLI.
-
-iCloud sync is planned but **not shipped yet** — everything is local today.
+**Themes, shortcuts & automation**
+- **20 themes** — 7 originals (`Liquid Glass`, `Frosted`, `Midnight`, `Cream`,
+  `Neon`, `Mono`, `Forest`) plus 13 curated palettes (`Sunset`, `Ocean`,
+  `Aurora`, `Rose Gold`, `Graphite`, `Amethyst`, `Ember`, `Sky`, `Sand`,
+  `Obsidian`, `Darkside`, `Hacker` with Matrix digital rain, and `Gold`) — with
+  liquid-glass settings throughout.
+- Rebindable global hotkeys, the `sharingan://` URL scheme for
+  Shortcuts/Raycast, and the `tired` CLI.
 
 ## `tired` — control it from the terminal
 
@@ -148,7 +166,8 @@ snapshot — no XPC required.
 ```bash
 make build          # debug build of all targets
 make run            # launch the menu-bar app from source
-make test           # swift-testing suites (plus: swift run SelfTest)
+make test           # swift-testing suites
+make selftest       # standalone SelfTest assertion harness
 make app            # assemble dist/Sharingan.app (icon, widget appex, codesign)
 make dmg            # wrap it into dist/Sharingan.dmg
 make open           # build the .app and launch it
@@ -157,23 +176,24 @@ make open           # build the .app and launch it
 ```
 Package.swift
 Sources/
-  SharinganCore/       # testable logic — models + services (timer, tasks, streaks, eye tracking)
+  SharinganCore/       # testable logic — models + services (timer, tasks, habits, streaks, sync, eye tracking)
   Sharingan/           # SwiftUI/AppKit executable (the .app)
   SharinganWidget/     # WidgetKit desktop widget (built into the appex by make-app.sh)
   tired/               # `tired` CLI executable
   SelfTest/            # standalone assertion harness
 Tests/                 # swift-testing suites
 Resources/             # Info.plist, entitlements, AppIcon, sounds
-Scripts/               # make-app.sh, make-dmg.sh, install.sh
+Scripts/               # make-app.sh, make-dmg.sh, notarize.sh, install.sh
 site/                  # marketing site (GitHub Pages)
 ```
 
-Releases are automated: pushing a `v*` tag builds the DMG on a macOS runner
-and attaches it to the GitHub release, with notes taken from the changelog.
+Releases are automated: pushing a `v*` tag builds, signs, and notarizes the DMG
+on a macOS runner and attaches it to the GitHub release, with notes taken from
+[CHANGELOG.md](CHANGELOG.md).
 
-**Tech stack** — Swift 5.9+, SwiftUI + AppKit, WidgetKit, Vision (face/eye
-landmarks), AVFoundation (camera, TTS, audio), SwiftCharts, Carbon global
-hotkeys. Pure SwiftPM.
+**Tech stack** — Swift 5.9+, SwiftUI + AppKit, WidgetKit, CloudKit, Vision
+(on-device face/eye landmarks), AVFoundation (camera, TTS, audio), SwiftCharts,
+Sparkle, Carbon global hotkeys. Pure SwiftPM.
 
 ## Contact
 
